@@ -22,6 +22,7 @@ User = get_user_model()
 def valid_data(**overrides):
     data = {
         'full_name': 'Raj Kumar',
+        'username': 'raj_kumar',
         'email': 'testuser@example.com',
         'phone': '',
         'password': 'StrongP@ss1',
@@ -432,6 +433,7 @@ class SignupViewIntegrationTest(TestCase):
         """Valid signup should redirect to OTP verification."""
         response = self.client.post(reverse('accounts:signup'), {
             'full_name': 'Raj Kumar',
+            'username': 'rajkumar',
             'email': 'newuser@test.com',
             'phone': '+919876543210',
             'password': 'Test@1234',

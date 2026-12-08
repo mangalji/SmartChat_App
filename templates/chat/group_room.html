@@ -1,8 +1,11 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}{{ group.name }} — SmartChat{% endblock %}
 
+{% block body_class %}in-room-page{% endblock %}
+
 {% block content %}
-<div class="sc-chat-layout">
+<div class="sc-chat-layout m-main in-room">
 
   {% include "chat/_sidebar.html" %}
 
@@ -10,13 +13,14 @@
 
     <!-- Header -->
     <div class="sc-chat-header">
+      <a href="{% url 'chat:group_list' %}" class="sc-icon-btn sc-back-btn" aria-label="Back to groups"><i class="bi bi-chevron-left"></i></a>
       <div class="sc-avatar sc-avatar-group">
         <i class="bi bi-people-fill" style="font-size:18px"></i>
       </div>
       <div style="flex:1">
         <div class="fw-semibold" style="font-size:0.95rem">{{ group.name }}</div>
         <div id="group-status" style="font-size:0.75rem;color:var(--sc-text-muted)">
-          {{ members.count }} member{{ members.count|pluralize }}
+          {{ members|length }} member{{ members|length|pluralize }}
         </div>
       </div>
       <div class="d-flex gap-2">
@@ -41,15 +45,15 @@
     <!-- Messages -->
     <div class="sc-messages" id="messages-container">
       {% for msg in history %}
-        <div class="sc-msg-row {% if msg.sender == request.user %}sent{% else %}received{% endif %}" data-id="{{ msg.id }}">
-          {% if msg.sender != request.user %}
+        <div class="sc-msg-row {% if msg.sender_id == request.user.pk %}sent{% else %}received{% endif %}" data-id="{{ msg.id }}">
+          {% if msg.sender_id != request.user.pk %}
             <div class="sc-avatar me-2"
                  style="width:28px;height:28px;font-size:11px;align-self:flex-end;flex-shrink:0">
               {{ msg.sender.full_name|slice:":1"|upper }}
             </div>
           {% endif %}
-          <div class="sc-bubble {% if msg.sender == request.user %}sent{% else %}received{% endif %}">
-            {% if msg.sender != request.user %}
+          <div class="sc-bubble {% if msg.sender_id == request.user.pk %}sent{% else %}received{% endif %}">
+            {% if msg.sender_id != request.user.pk %}
               <div style="font-size:0.7rem;font-weight:700;margin-bottom:3px;opacity:0.65">
                 {{ msg.sender.full_name }}
               </div>
@@ -57,11 +61,11 @@
             {% if msg.media %}
               {% if msg.media_type == 'image' %}
                 <img src="{{ msg.media.url }}" class="sc-media-thumb"
-                     onclick="openLightbox('{{ msg.media.url }}')" alt="Image" />
+                     data-lightbox="{{ msg.media.url }}" alt="Image" />
               {% else %}
-                <a href="{{ msg.media.url }}" target="_blank"
+                <a href="{{ msg.media.url }}" target="_blank" rel="noopener"
                    class="sc-file-pill text-decoration-none" style="color:inherit">
-                  {{ msg.media.name|slice:"12:"|default:"File" }}
+                  {{ msg.media_filename|default:"File" }}
                 </a>
               {% endif %}
             {% else %}
@@ -127,7 +131,7 @@
 
       <!-- Members list -->
       <div class="p-3" style="border-bottom:1px solid var(--sc-border)">
-        <p class="sc-label mb-2">Members ({{ members.count }})</p>
+        <p class="sc-label mb-2">Members ({{ members|length }})</p>
         {% for m in members %}
           <div class="d-flex align-items-center gap-2 mb-2">
             <div class="sc-avatar" style="width:30px;height:30px;font-size:12px;flex-shrink:0">
@@ -140,12 +144,13 @@
               <div style="font-size:0.72rem;color:var(--sc-text-muted)">{{ m.role }}</div>
             </div>
             {% if membership.role == 'admin' and m.user != request.user %}
-              <form method="post" action="{% url 'chat:remove_member' group.pk %}">
+              <form method="post" action="{% url 'chat:remove_member' group.pk %}"
+                    data-confirm="Remove {{ m.user.full_name }}?">
                 {% csrf_token %}
                 <input type="hidden" name="user_id" value="{{ m.user.pk }}" />
                 <button type="submit" class="sc-icon-btn border-0"
                         style="width:26px;height:26px;font-size:13px;color:var(--sc-danger)"
-                        onclick="return confirm('Remove {{ m.user.full_name }}?')">
+                        aria-label="Remove member">
                   <i class="bi bi-x-lg"></i>
                 </button>
               </form>
@@ -155,28 +160,24 @@
       </div>
 
       <!-- Add member (admin only) -->
-      {% if membership.role == 'admin' and non_members %}
+      {% if membership %}
         <div class="p-3" style="border-bottom:1px solid var(--sc-border)">
-          <p class="sc-label mb-2">Add Member</p>
+          <details><summary class="sc-label mb-2">Add users</summary>
           <form method="post" action="{% url 'chat:add_member' group.pk %}">
             {% csrf_token %}
-            <select name="user_id" class="form-select sc-input mb-2" style="font-size:0.82rem">
-              <option value="">Select user…</option>
-              {% for u in non_members %}
-                <option value="{{ u.pk }}">{{ u.full_name }}</option>
-              {% endfor %}
-            </select>
+            <label for="invite-username">Username</label>
+            <input id="invite-username" name="username" class="form-control sc-input mb-2" placeholder="Enter username" maxlength="50" required />
             <button type="submit" class="btn sc-btn-primary w-100 btn-sm">
-              <i class="bi bi-person-plus me-1"></i>Add
+              <i class="bi bi-person-plus me-1"></i>Send invitation
             </button>
-          </form>
+          </form></details>
         </div>
       {% endif %}
 
       <!-- Leave group -->
       <div class="p-3">
         <form method="post" action="{% url 'chat:leave_group' group.pk %}"
-              onsubmit="return confirm('Leave this group?')">
+              data-confirm="Leave this group?">
           {% csrf_token %}
           <button type="submit" class="btn w-100 btn-sm"
                   style="background:transparent;border:1px solid var(--sc-danger);
@@ -192,12 +193,11 @@
 </div>
 
 <!-- Lightbox -->
-<div id="lightbox" onclick="closeLightbox()"
+<div id="lightbox"
      style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.92);z-index:9999;
             align-items:center;justify-content:center;cursor:zoom-out">
-  <img id="lightbox-img" src="" style="max-width:92vw;max-height:90vh;border-radius:8px"
-       onclick="event.stopPropagation()" />
-  <button onclick="closeLightbox()"
+  <img id="lightbox-img" src="" style="max-width:92vw;max-height:90vh;border-radius:8px" alt="" />
+  <button id="lightbox-close" type="button" aria-label="Close"
           style="position:fixed;top:20px;right:24px;background:none;border:none;
                  color:#fff;font-size:2rem;cursor:pointer">×</button>
 </div>
@@ -235,221 +235,13 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ room_config|json_script:"room-config" }}
+<script src="{% static 'js/room.js' %}"></script>
 <script>
-const ME_ID    = {{ request.user.pk }};
-const GROUP_ID = {{ group.pk }};
-const WS_URL   = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/group/${GROUP_ID}/`;
-const CSRF     = SmartChat.getCookie('csrftoken');
-const container = document.getElementById('messages-container');
-const input     = document.getElementById('msg-input');
-let typingTimer, socket;
+  SmartChatRoom.init(JSON.parse(document.getElementById('room-config').textContent));
 
-function connectWS() {
-  socket = new WebSocket(WS_URL);
-  socket.onopen  = () => SmartChat.scrollToBottom(container);
-  socket.onmessage = (e) => {
-    const data = JSON.parse(e.data);
-    if      (data.type === 'message')      appendBubble(data);
-    else if (data.type === 'typing')       handleTyping(data);
-    else if (data.type === 'member_event') handleMemberEvent(data);
-  };
-  socket.onclose = () => setTimeout(connectWS, 2000);
-}
-connectWS();
-
-function sendMessage() {
-  const body = input.value.trim();
-  if (!body || socket.readyState !== WebSocket.OPEN) return;
-  socket.send(JSON.stringify({ type: 'message', body }));
-  input.value = ''; input.style.height = 'auto';
-}
-
-document.getElementById('send-btn').addEventListener('click', sendMessage);
-input.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
-});
-
-input.addEventListener('input', () => {
-  if (socket.readyState === WebSocket.OPEN)
-    socket.send(JSON.stringify({ type: 'typing', is_typing: true }));
-  clearTimeout(typingTimer);
-  typingTimer = setTimeout(() => {
-    if (socket.readyState === WebSocket.OPEN)
-      socket.send(JSON.stringify({ type: 'typing', is_typing: false }));
-  }, 1500);
-});
-
-let typingHide;
-function handleTyping(data) {
-  const bar  = document.getElementById('typing-bar');
-  const name = document.getElementById('typing-name');
-  clearTimeout(typingHide);
-  if (data.is_typing) {
-    name.textContent = data.name;
-    bar.style.display = 'block';
-    typingHide = setTimeout(() => { bar.style.display = 'none'; }, 3000);
-  } else { bar.style.display = 'none'; }
-}
-
-function handleMemberEvent(data) {
-  const sys = document.createElement('div');
-  sys.className = 'sc-date-divider';
-  sys.innerHTML = `<span>${escHtml(data.name)} ${data.action}</span>`;
-  container.appendChild(sys);
-  SmartChat.scrollToBottom(container);
-}
-
-function appendBubble(data) {
-  const isMine = data.sender_id === ME_ID;
-  const time   = new Date(data.timestamp).toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:true});
-  const row    = document.createElement('div');
-  row.className = `sc-msg-row ${isMine ? 'sent' : 'received'}`;
-  row.dataset.id = data.id;
-
-  let inner = '';
-  if (data.media_url) {
-    const safeUrl = escAttr(data.media_url);
-    inner = data.media_type === 'image'
-      ? `<img src="${safeUrl}" class="sc-media-thumb" data-lightbox="${safeUrl}" />`
-      : `<a href="${safeUrl}" target="_blank" class="sc-file-pill" style="color:inherit">${escHtml(data.file_name||'File')}</a>`;
-  } else { inner = escHtml(data.body).replace(/\n/g,'<br>'); }
-
-  const avatar   = isMine ? '' :
-    `<div class="sc-avatar me-2" style="width:28px;height:28px;font-size:11px;align-self:flex-end;flex-shrink:0">
-       ${escHtml(data.sender_name[0].toUpperCase())}
-     </div>`;
-  const nameTag  = isMine ? '' :
-    `<div style="font-size:0.7rem;font-weight:700;margin-bottom:3px;opacity:0.65">${escHtml(data.sender_name)}</div>`;
-
-  row.innerHTML = `${avatar}
-    <div class="sc-bubble ${isMine?'sent':'received'}">
-      ${nameTag}${inner}
-      <span class="sc-time">${time}</span>
-    </div>`;
-
-  container.appendChild(row);
-  // Bind lightbox via event delegation (avoids inline onclick XSS)
-  row.querySelectorAll('[data-lightbox]').forEach(img => {
-    img.addEventListener('click', () => openLightbox(img.dataset.lightbox));
-  });
-  SmartChat.scrollToBottom(container);
-}
-
-// Media upload
-document.getElementById('media-upload').addEventListener('change', async function () {
-  const file = this.files[0];
-  if (!file) return;
-  if (file.size > 10*1024*1024) { SmartChat.toast('Max 10 MB','error'); return; }
-
-  const prog = document.getElementById('upload-progress');
-  const bar  = document.getElementById('upload-bar');
-  prog.style.display = 'block'; bar.style.width = '40%';
-
-  const fd = new FormData();
-  fd.append('file', file); fd.append('group_id', GROUP_ID);
-
-  try {
-    const res  = await fetch('{% url "chat:upload_media" %}', {
-      method:'POST', headers:{'X-CSRFToken':CSRF}, body:fd
-    });
-    bar.style.width = '100%';
-    const data = await res.json();
-    if (data.error) { SmartChat.toast(data.error,'error'); }
-    else {
-      appendBubble({...data, type:'message', body:'', sender_name:'You'});
-      if (socket.readyState === WebSocket.OPEN)
-        socket.send(JSON.stringify({type:'media_notify',...data}));
-    }
-  } catch { SmartChat.toast('Upload failed','error'); }
-  finally { setTimeout(()=>{prog.style.display='none';bar.style.width='0';},600); this.value=''; }
-});
-
-// AI suggest
-document.getElementById('ai-suggest-btn').addEventListener('click', async () => {
-  const bar  = document.getElementById('ai-bar');
-  const text = document.getElementById('ai-text');
-  bar.style.display = 'flex'; text.textContent = 'Generating…';
-  const bubbles = [...container.querySelectorAll('.sc-bubble')].slice(-6);
-  const context = bubbles.map(b => {
-    const c = b.cloneNode(true); c.querySelectorAll('.sc-time').forEach(t=>t.remove());
-    return c.textContent.trim();
-  }).filter(Boolean).join(' | ');
-  try {
-    const res = await fetch('{% url "chat:ai_suggest" %}', {
-      method:'POST', headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},
-      body:JSON.stringify({context, other_name:'{{ group.name }}'})
-    });
-    const d = await res.json();
-    text.textContent = d.suggestion || 'Could not generate.';
-  } catch { text.textContent = 'AI unavailable.'; }
-});
-document.getElementById('ai-use-btn').addEventListener('click', () => {
-  input.value = document.getElementById('ai-text').textContent;
-  document.getElementById('ai-bar').style.display = 'none';
-  input.focus();
-});
-document.getElementById('ai-dismiss-btn').addEventListener('click', () => {
-  document.getElementById('ai-bar').style.display = 'none';
-});
-
-// ── Scheduling ──
-const scheduleModal = new bootstrap.Modal(document.getElementById('scheduleModal'));
-
-document.getElementById('schedule-btn').addEventListener('click', () => {
-  if (!input.value.trim()) {
-    SmartChat.toast('Type a message first!', 'warning'); return;
-  }
-  const now = new Date();
-  now.setHours(now.getHours() + 1);
-  now.setMinutes(0);
-  document.getElementById('schedule-time-input').value = now.toISOString().slice(0, 16);
-  scheduleModal.show();
-});
-
-document.getElementById('confirm-schedule-btn').addEventListener('click', async () => {
-  const body = input.value.trim();
-  const scheduled_time = document.getElementById('schedule-time-input').value;
-  if (!scheduled_time) return;
-
-  try {
-    const res = await fetch('{% url "chat:schedule_message" %}', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': CSRF },
-      body: JSON.stringify({ body, scheduled_time, group_id: GROUP_ID }),
-    });
-    const d = await res.json();
-    if (d.success) {
-      SmartChat.toast(d.message, 'success');
-      input.value = '';
-      input.style.height = 'auto';
-      scheduleModal.hide();
-    } else {
-      SmartChat.toast(d.error, 'error');
-    }
-  } catch {
-    SmartChat.toast('Failed to schedule message.', 'error');
-  }
-});
-
-function openLightbox(src) {
-  document.getElementById('lightbox-img').src = src;
-  document.getElementById('lightbox').style.display = 'flex';
-  document.body.style.overflow = 'hidden';
-}
-function closeLightbox() {
-  document.getElementById('lightbox').style.display = 'none';
-  document.body.style.overflow = '';
-}
-document.addEventListener('keydown', e => { if(e.key==='Escape') closeLightbox(); });
-
-function escHtml(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
-function escAttr(s) {
-  return String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/'/g,'&#39;')
-                  .replace(/</g,'&lt;').replace(/>/g,'&gt;');
-}
-
-SmartChat.scrollToBottom(container);
+  // Confirmation prompts (text comes from a data attribute, never from a JS string literal)
+  document.querySelectorAll('form[data-confirm]').forEach(f =>
+    f.addEventListener('submit', e => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }));
 </script>
 {% endblock %}

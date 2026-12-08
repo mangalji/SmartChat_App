@@ -3,6 +3,7 @@
 
 {% block content %}
 <div class="sc-auth-wrap">
+  {% include "accounts/_hero.html" with kicker="Almost there" headline="One quick step to" accent="stay secure." %}
   <div class="sc-auth-card">
 
     <div class="sc-auth-logo">
@@ -19,12 +20,12 @@
 
       <!-- 6 individual digit boxes — combined by JS into hidden field -->
       <div class="sc-otp-group mb-2">
-        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" />
-        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" />
-        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" />
-        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" />
-        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" />
-        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" />
+        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" placeholder="•" />
+        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" placeholder="•" />
+        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" placeholder="•" />
+        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" placeholder="•" />
+        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" placeholder="•" />
+        <input type="text" inputmode="numeric" maxlength="1" pattern="\d" class="form-control sc-input sc-otp-input" autocomplete="off" placeholder="•" />
       </div>
 
       <!-- Hidden combined field submitted to Django -->

@@ -20,7 +20,7 @@ phone_validator = RegexValidator(
 class SignupForm(forms.Form):
     full_name = forms.CharField(
         min_length=2,
-        max_length=70,
+        max_length=150,
         widget=forms.TextInput(attrs={
             'class': 'form-control sc-input',
             'placeholder': 'Your full name',
@@ -46,7 +46,7 @@ class SignupForm(forms.Form):
         }
     )
     email = forms.EmailField(
-        max_length=70,
+        max_length=254,
         widget=forms.EmailInput(attrs={
             'class': 'form-control sc-input',
             'placeholder': 'you@example.com',
@@ -59,7 +59,7 @@ class SignupForm(forms.Form):
     )
     phone = forms.CharField(
         required=False,
-        max_length=15,
+        max_length=30,   # raw input may contain spaces/dashes/brackets; digits checked after normalising
         widget=forms.TextInput(attrs={
             'class': 'form-control sc-input',
             'placeholder': '+91 98765 43210 (optional)',
@@ -96,9 +96,6 @@ class SignupForm(forms.Form):
         # Collapse multiple spaces
         val = re.sub(r'\s+', ' ', val)
         
-        if len(val) < 3:
-            raise forms.ValidationError('Full name must be at least 3 characters.')
-        
         # Block digits and common security-sensitive symbols
         # Allows international letters, spaces, hyphens, dots
         blocked_chars = r'[0-9!@#$%^&*()_+={}\[\]|\\:;"<>,?/~`]'
@@ -117,7 +114,7 @@ class SignupForm(forms.Form):
         if not re.match(r'^[a-z0-9_]+$', username):
             raise forms.ValidationError('Username can only contain letters, numbers, and underscores.')
         
-        if User.objects.filter(username=username).exists():
+        if User.objects.filter(username=username, is_verified=True).exists():
             raise forms.ValidationError('This username is already taken. Try another one.')
         
         return username
@@ -132,7 +129,7 @@ class SignupForm(forms.Form):
         if '..' in email:
             raise forms.ValidationError('Email address contains invalid characters.')
 
-        if User.objects.filter(email=email).exists():
+        if User.objects.filter(email__iexact=email, is_verified=True).exists():
             raise forms.ValidationError(
                 'Unable to register with this email. Please try a different one.'
             )

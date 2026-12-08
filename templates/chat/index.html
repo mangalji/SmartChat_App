@@ -2,22 +2,25 @@
 {% block title %}Chats — SmartChat{% endblock %}
 
 {% block content %}
-<div class="sc-chat-layout">
+<div class="sc-chat-layout m-side">
 
-  <!-- ═══════════ SIDEBAR ═══════════ -->
   {% include "chat/_sidebar.html" %}
 
-  <!-- ═══════════ EMPTY STATE ═══════════ -->
+  <!-- Welcome / dashboard (desktop; on phones the conversation list is the home screen) -->
   <div class="sc-chat-area">
     <div class="sc-empty-chat">
-      <div class="sc-empty-icon"><i class="bi bi-chat-dots"></i></div>
-      <p class="fw-semibold mb-1">Your conversations</p>
-      <p style="font-size:0.85rem;color:var(--sc-text-muted)">
-        Pick a contact from the sidebar to start chatting
+      <div class="sc-empty-icon"><i class="bi bi-chat-heart-fill"></i></div>
+      <h2 class="fw-bold mb-1" style="font-size:clamp(1.6rem,3vw,2.3rem)">Hello, <span class="sc-gradient-text">{{ request.user.full_name|truncatechars:22 }}</span> 👋</h2>
+      <p class="text-muted-sc mb-0" style="max-width:420px">
+        {% if conversations %}You have {{ conversations|length }} conversation{{ conversations|length|pluralize }}{% if my_groups %} and {{ my_groups|length }} group{{ my_groups|length|pluralize }}{% endif %}. Pick one from the left to continue.
+        {% else %}Search for a username on the left to start your first conversation.{% endif %}
       </p>
-      <a href="{% url 'chat:create_group' %}" class="btn sc-btn-outline btn-sm mt-2">
-        <i class="bi bi-plus-circle me-1"></i>New Group
-      </a>
+
+      <div class="sc-quick">
+        <a href="{% url 'chat:create_group' %}" style="--i:0"><div class="sc-card sc-spot sc-hover p-3"><div class="sc-feat-icon i-cyan mb-0" style="width:44px;height:44px;font-size:19px"><i class="bi bi-people-fill"></i></div><b>New group</b><small>Bring your team together</small></div></a>
+        <a href="{% url 'ai_assist:assistant' %}" style="--i:1"><div class="sc-card sc-spot sc-hover p-3"><div class="sc-feat-icon i-pink mb-0" style="width:44px;height:44px;font-size:19px"><i class="bi bi-stars"></i></div><b>Ask the AI</b><small>English or हिन्दी</small></div></a>
+        <a href="{% url 'scheduler:index' %}" style="--i:2"><div class="sc-card sc-spot sc-hover p-3"><div class="sc-feat-icon i-amber mb-0" style="width:44px;height:44px;font-size:19px"><i class="bi bi-clock-history"></i></div><b>Scheduled</b><small>Messages waiting to send</small></div></a>
+      </div>
     </div>
   </div>
 

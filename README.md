@@ -6,9 +6,9 @@ A real-time AI-assisted chat application built with Django + Channels + Gemini A
 
 ## Tech Stack
 - **Backend**: Python 3.12, Django 4.2, Django Channels 4, Daphne
-- **Database**: MySQL
+- **Database**: PostgreSQL
 - **Auth**: Session-based, OTP via email (console backend)
-- **AI**: Google Gemini 1.5 Flash
+- **AI**: Google Gemini (model set by `GEMINI_MODEL`, default `gemini-2.5-flash`)
 - **Frontend**: Django Templates, Bootstrap 5.3, Vanilla JS
 
 ---
@@ -23,7 +23,7 @@ A real-time AI-assisted chat application built with Django + Channels + Gemini A
 - ✅ Media gallery per conversation
 - ✅ AI Suggest Reply (Gemini, EN + HI)
 - ✅ Standalone AI Assistant page
-- ✅ Scheduler app skeleton (Phase 7)
+- ✅ Scheduled messages (DM + group, multi-instance safe)
 
 ---
 
@@ -40,9 +40,10 @@ source venv/bin/activate      # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Configure MySQL
+### 3. Configure PostgreSQL
 ```sql
-CREATE DATABASE smartchat_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+CREATE USER smartchat WITH PASSWORD 'choose-a-strong-password';
+CREATE DATABASE smartchat_db OWNER smartchat;
 ```
 
 ### 4. Configure environment
@@ -64,8 +65,23 @@ python manage.py createsuperuser
 
 ### 7. Run server
 ```bash
-python manage.py runserver
+python manage.py runserver          # dev (Daphne)
+daphne -b 0.0.0.0 -p 8000 smartchat.asgi:application   # production
 ```
+
+### 8. Run the tests
+```bash
+python manage.py test --settings=smartchat.test_settings   # SQLite, no MySQL needed
+```
+
+## Production notes
+- Set `DEBUG=False`, `ALLOWED_HOSTS`, `CSRF_TRUSTED_ORIGINS`, SMTP settings and `REDIS_URL`
+  (Redis is **required** as soon as you run more than one process: channel layer, cache, rate limits).
+- `python manage.py collectstatic` – static files are served by WhiteNoise.
+- **Do not let nginx serve `/media/chat_media/` or `/media/group_media/` directly.** Those paths are
+  authorised per conversation by Django (`chat.views.protected_media`); proxy them to the app.
+- The scheduled-message worker starts with the server. To run it separately set `SCHEDULER_ENABLED=False`
+  on web processes and run `python manage.py run_scheduler` once. Duplicate runners are harmless.
 
 Visit: http://127.0.0.1:8000
 
@@ -79,12 +95,13 @@ Visit: http://127.0.0.1:8000
 |-----------------|------------------------------------|
 | `SECRET_KEY`    | Django secret key                  |
 | `DEBUG`         | True for local dev                 |
-| `DB_NAME`       | MySQL database name                |
-| `DB_USER`       | MySQL username                     |
-| `DB_PASSWORD`   | MySQL password                     |
-| `DB_HOST`       | MySQL host (127.0.0.1)             |
-| `DB_PORT`       | MySQL port (3306)                  |
+| `DATABASE_URL`  | PostgreSQL URL, e.g. `postgresql://user:password@127.0.0.1:5432/smartchat_db` |
 | `GEMINI_API_KEY`| Google Gemini API key              |
+| `GEMINI_MODEL`  | Gemini model name                  |
+| `REDIS_URL`     | Optional in dev, required for scale|
+| `ALLOWED_HOSTS` | Required when DEBUG=False          |
+| `CSRF_TRUSTED_ORIGINS` | e.g. https://chat.example.com |
+| `SCHEDULER_ENABLED` | Run scheduler in-process (default True) |
 
 ---
 
@@ -124,3 +141,12 @@ smartchat/
 ├── static/             # CSS + JS
 └── media/              # Uploaded files
 ```
+
+
+## Design system ("Aurora Glass")
+- **Theme:** dark by default, light on demand (saved in `localStorage`, applied before first paint — no flash; follows the OS setting on first visit).
+- **Files:** `static/css/style.css` (tokens → components → layout → motion → responsive), `static/js/ui.js` (theme, ripple, spotlight, tilt, scroll-reveal, count-up, typewriter), `static/js/room.js` (chat rooms).
+- **Motion:** every animation is CSS/JS only (no extra libraries) and is disabled automatically for users with *reduce motion* enabled.
+- **Responsive:** phones get a floating tab bar and an immersive full-screen chat with a back button; tablets/desktops get the two-panel layout. Safe-area insets and 16 px inputs are handled for iOS.
+- **Tokens:** change the whole look in the `:root` / `[data-theme="light"]` blocks at the top of `style.css`.
+- **Fonts/icons (CDN):** Sora, Plus Jakarta Sans, JetBrains Mono, Noto Sans Devanagari (Hindi), Bootstrap Icons.

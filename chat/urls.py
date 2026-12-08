@@ -4,6 +4,8 @@ from . import views
 app_name = 'chat'
 
 urlpatterns = [
+    path('invitations/', views.invitations, name='invitations'),
+    path('invitations/<int:invitation_id>/respond/', views.respond_invitation, name='respond_invitation'),
     path('',                                        views.index,               name='index'),
     path('dm/<int:user_id>/',                       views.dm_room,             name='dm_room'),
     path('dm/<int:user_id>/media/',                 views.media_gallery,       name='media_gallery'),

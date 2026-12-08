@@ -95,7 +95,8 @@ class SecurityHeadersTest(TestCase):
             content = f.read()
 
         security_settings = [
-            'SECURE_BROWSER_XSS_FILTER',
+            'SECURE_REFERRER_POLICY',      # (SECURE_BROWSER_XSS_FILTER was removed in Django 4.0)
+            'SECURE_PROXY_SSL_HEADER',
             'SECURE_CONTENT_TYPE_NOSNIFF',
             'SECURE_HSTS_SECONDS',
             'SECURE_SSL_REDIRECT',

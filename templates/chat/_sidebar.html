@@ -4,7 +4,7 @@
   <div class="sc-sidebar-header d-flex align-items-center justify-content-between">
     <span class="sc-sidebar-title">Messages</span>
     <div class="d-flex gap-1">
-      <button class="sc-icon-btn" id="view-scheduled-btn" title="Scheduled Messages">
+      <button class="sc-icon-btn" id="view-scheduled-btn" data-open-scheduled title="Scheduled Messages">
         <i class="bi bi-clock-history"></i>
       </button>
       <a href="{% url 'chat:create_group' %}" class="sc-icon-btn" title="New Group">
@@ -14,10 +14,10 @@
   </div>
 
   <!-- Search -->
-  <div class="px-3 py-2" style="border-bottom:1px solid var(--sc-border)">
-    <input type="text" id="contact-search" class="form-control sc-input"
-           placeholder="Search…"
-           style="font-size:0.85rem;padding:8px 12px !important;" />
+  <div class="sc-search">
+    <i class="bi bi-search"></i>
+    <input type="text" id="contact-search" class="form-control sc-input" autocomplete="off"
+           placeholder="Search people &amp; groups…  ( / )" aria-label="Search" />
   </div>
 
   <div class="sc-contacts" id="contacts-list">
@@ -35,8 +35,8 @@
         <p class="sc-label px-2 pt-3 mb-1">Recent</p>
         {% for c in conversations %}
           <a href="{% url 'chat:dm_room' c.user.pk %}"
-             class="sc-contact-item {% if request.resolver_match.kwargs.user_id == c.user.pk|stringformat:'s' %}active{% endif %}"
-             data-name="{{ c.user.full_name|lower }} {{ c.user.username|lower }}">
+             class="sc-contact-item {% if request.resolver_match.kwargs.user_id == c.user.pk %}active{% endif %}"
+             data-name="{{ c.user.full_name|lower }} {{ c.user.username|lower }}" style="--i:{{ forloop.counter0 }}">
             <div class="position-relative">
               <div class="sc-avatar">{{ c.user.full_name|slice:":1"|upper }}</div>
             </div>
@@ -47,6 +47,9 @@
                   <span style="font-size:0.68rem;color:var(--sc-text-muted)">
                     {{ c.last_msg.timestamp|date:"h:i A" }}
                   </span>
+                {% endif %}
+                {% if c.unread %}
+                  <span class="sc-unread-badge" title="{{ c.unread }} unread">{% if c.unread > 99 %}99+{% else %}{{ c.unread }}{% endif %}</span>
                 {% endif %}
               </div>
               <div class="sc-contact-preview">
@@ -72,8 +75,8 @@
         <p class="sc-label px-2 pt-3 mb-1">Groups</p>
         {% for g in my_groups %}
           <a href="{% url 'chat:group_room' g.pk %}"
-             class="sc-contact-item {% if request.resolver_match.kwargs.group_id == g.pk|stringformat:'s' %}active{% endif %}"
-             data-name="{{ g.name|lower }}">
+             class="sc-contact-item {% if request.resolver_match.kwargs.group_id == g.pk %}active{% endif %}"
+             data-name="{{ g.name|lower }}" style="--i:{{ forloop.counter0|add:conversations|length }}">
             <div class="sc-avatar sc-avatar-group">
               <i class="bi bi-people-fill" style="font-size:15px"></i>
             </div>
@@ -87,9 +90,10 @@
     {% endif %}
 
     {% if not conversations and not my_groups %}
-      <p id="no-chats-msg" class="text-center py-5 mb-0" style="font-size:0.85rem;color:var(--sc-text-muted)">
-        Search for a username<br>to start chatting!
-      </p>
+      <div id="no-chats-msg" class="text-center py-5 px-3" style="color:var(--sc-text-muted)">
+        <div class="sc-empty-icon mx-auto" style="width:64px;height:64px;font-size:26px;border-radius:22px"><i class="bi bi-search-heart"></i></div>
+        <p class="mb-0" style="font-size:.88rem">Search for a username above<br>to start your first chat!</p>
+      </div>
     {% endif %}
 
   </div>
@@ -138,11 +142,11 @@
         
         if (data.results.length > 0) {
           resultsList.innerHTML = data.results.map(u => `
-            <a href="/chat/dm/${u.id}/" class="sc-contact-item">
-              <div class="sc-avatar">${u.full_name.charAt(0).toUpperCase()}</div>
+            <a href="/chat/dm/${Number(u.id)}/" class="sc-contact-item">
+              <div class="sc-avatar">${SmartChat.esc(u.full_name.charAt(0).toUpperCase())}</div>
               <div style="flex:1;min-width:0">
-                <div class="sc-contact-name">@${u.username}</div>
-                <div class="sc-contact-preview">${u.full_name}</div>
+                <div class="sc-contact-name">@${SmartChat.esc(u.username)}</div>
+                <div class="sc-contact-preview">${SmartChat.esc(u.full_name)}</div>
               </div>
             </a>
           `).join('');

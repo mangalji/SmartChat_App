@@ -1,24 +1,33 @@
-# Full model implemented in Phase 2
-# Skeleton needed so migrations run cleanly
+import re
 
 from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 from django.db import models
 from django.utils import timezone
+from django.db.models.functions import Lower
 
 
 class UserManager(BaseUserManager):
-    def create_user(self, email, username, password=None, **extra):
+    def _unique_username(self, email):
+        """Derive a unique, valid username (a-z0-9_, 3-30 chars) from an email address."""
+        base = re.sub(r'[^a-z0-9_]', '_', email.split('@')[0].lower()).strip('_')[:24] or 'user'
+        base = base.ljust(3, '0')
+        candidate, n = base, 0
+        while self.model.objects.filter(username=candidate).exists():
+            n += 1
+            candidate = f'{base}{n}'
+        return candidate
+
+    def create_user(self, email, username=None, password=None, **extra):
         if not email:
             raise ValueError('Email is required')
-        if not username:
-            raise ValueError('Username is required')
-        email = self.normalize_email(email)
+        email = self.normalize_email(email).lower()
+        username = (username or self._unique_username(email)).lower()
         user = self.model(email=email, username=username, **extra)
         user.set_password(password)
         user.save(using=self._db)
         return user
 
-    def create_superuser(self, email, username, password, **extra):
+    def create_superuser(self, email, username=None, password=None, **extra):
         extra.setdefault('is_staff', True)
         extra.setdefault('is_superuser', True)
         extra.setdefault('is_verified', True)
@@ -46,6 +55,10 @@ class User(AbstractBaseUser, PermissionsMixin):
     class Meta:
         verbose_name = 'User'
         verbose_name_plural = 'Users'
+        constraints = [
+        models.UniqueConstraint(Lower('email'), name='uniq_user_email_ci'),
+        models.UniqueConstraint(Lower('username'), name='uniq_user_username_ci'),
+    ]
 
 
 class OTP(models.Model):
@@ -54,10 +67,11 @@ class OTP(models.Model):
     code       = models.CharField(max_length=6)
     purpose    = models.CharField(max_length=10, choices=PURPOSE_CHOICES)
     is_used    = models.BooleanField(default=False)
+    attempts   = models.PositiveSmallIntegerField(default=0)   # wrong guesses against THIS code
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):
-        return f'{self.user.email} — {self.code} ({self.purpose})'
+        return f'{self.user.email} — {self.purpose}'
 
     class Meta:
         verbose_name = 'OTP'

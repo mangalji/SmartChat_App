@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}SmartChat — Conversations, supercharged by AI{% endblock %}
+{% block body_class %}landing{% endblock %}
+
+{% block content %}
+<!-- ═════════════ HERO ═════════════ -->
+<section class="sc-landing-hero">
+  <div>
+    <span class="sc-hero-eyebrow" data-reveal><b>NEW</b> AI replies in English &amp; हिन्दी</span>
+    <h1 class="sc-hero-title">
+      <span class="word"><span style="--w:0">Conversations,</span></span>
+      <span class="word"><span class="sc-gradient-text" style="--w:1">supercharged</span></span>
+      <span class="word"><span style="--w:2">by</span></span>
+      <span class="word"><span style="--w:3">AI.</span></span>
+    </h1>
+    <p class="sc-hero-sub" data-reveal data-delay="500">
+      Real-time chat with groups, smart reply suggestions, scheduled messages and passwordless-grade
+      security — wrapped in an interface that feels like the future.
+    </p>
+    <div class="d-flex flex-wrap gap-3 mt-4 hero-cta" data-reveal data-delay="650">
+      <a href="{% url 'accounts:signup' %}" class="btn sc-btn-primary sc-btn-lg sc-magnetic">Start chatting — it's free <i class="bi bi-arrow-right ms-2"></i></a>
+      <a href="{% url 'accounts:login' %}" class="btn sc-btn-outline sc-btn-lg">I have an account</a>
+    </div>
+    <div class="sc-chip-row">
+      <span class="sc-chip" style="--c:0"><i class="bi bi-lightning-charge-fill"></i>Real-time</span>
+      <span class="sc-chip" style="--c:1"><i class="bi bi-translate"></i>English + हिन्दी</span>
+      <span class="sc-chip" style="--c:2"><i class="bi bi-clock-history"></i>Scheduled sends</span>
+      <span class="sc-chip" style="--c:3"><i class="bi bi-shield-lock-fill"></i>OTP secured</span>
+    </div>
+  </div>
+  {% include "_demo.html" %}
+</section>
+
+<!-- ═════════════ MARQUEE ═════════════ -->
+<div class="sc-marquee py-3" aria-hidden="true">
+  <div class="sc-marquee-track">
+    {% for _ in "ab" %}
+      <span class="sc-chip"><i class="bi bi-lightning-charge-fill"></i>Real-time messaging</span>
+      <span class="sc-chip"><i class="bi bi-people-fill"></i>Group chats</span>
+      <span class="sc-chip"><i class="bi bi-stars"></i>AI replies</span>
+      <span class="sc-chip"><i class="bi bi-translate"></i>हिन्दी support</span>
+      <span class="sc-chip"><i class="bi bi-calendar-event"></i>Scheduled messages</span>
+      <span class="sc-chip"><i class="bi bi-images"></i>Photo &amp; file sharing</span>
+      <span class="sc-chip"><i class="bi bi-check2-all"></i>Read receipts</span>
+      <span class="sc-chip"><i class="bi bi-three-dots"></i>Typing indicators</span>
+      <span class="sc-chip"><i class="bi bi-moon-stars-fill"></i>Dark &amp; light themes</span>
+      <span class="sc-chip"><i class="bi bi-shield-lock-fill"></i>OTP login</span>
+    {% endfor %}
+  </div>
+</div>
+
+<!-- ═════════════ FEATURES (bento) ═════════════ -->
+<section class="sc-section" id="features">
+  <div class="sc-section-head" data-reveal>
+    <span class="sc-hero-eyebrow"><b>FEATURES</b> Everything in one place</span>
+    <h2>Built for how people <span class="sc-gradient-text">actually talk</span></h2>
+    <p>Fast, private and a pleasure to use — on your phone, tablet or desktop.</p>
+  </div>
+
+  <div class="sc-bento">
+    <div class="sc-card sc-spot sc-hover b-xl" data-reveal>
+      <div class="sc-feat-icon i-violet"><i class="bi bi-lightning-charge-fill"></i></div>
+      <h3>Real-time, always</h3>
+      <p>Messages arrive the instant they are sent over WebSockets, with live typing indicators, online presence and read receipts. If the connection drops, SmartChat quietly reconnects.</p>
+      <div class="sc-mini-chat" aria-hidden="true">
+        <div class="sc-demo-b r">Is the meeting still on?</div>
+        <div class="sc-demo-b s">Yes — 5 PM ✅</div>
+        <div class="sc-demo-b r"><span class="sc-typing-dots"><span>•</span><span>•</span><span>•</span></span></div>
+      </div>
+    </div>
+    <div class="sc-card sc-spot sc-hover b-md" data-reveal data-delay="100">
+      <div class="sc-feat-icon i-pink"><i class="bi bi-stars"></i></div>
+      <h3>AI that replies with you</h3>
+      <p>One tap for a suggested reply, in English or हिन्दी.</p>
+      <div class="sc-typewriter" data-typewriter='["Sure — I will send it tonight 🙌","ज़रूर, मैं आज रात तक भेज देता हूँ 👍","Sounds great, see you at 5!"]'></div>
+    </div>
+    <div class="sc-card sc-spot sc-hover b-md" data-reveal>
+      <div class="sc-feat-icon i-cyan"><i class="bi bi-people-fill"></i></div>
+      <h3>Groups with roles</h3>
+      <p>Admins add and remove members; removed people are disconnected instantly.</p>
+    </div>
+    <div class="sc-card sc-spot sc-hover b-md" data-reveal data-delay="100">
+      <div class="sc-feat-icon i-amber"><i class="bi bi-calendar-event"></i></div>
+      <h3>Schedule anything</h3>
+      <p>Write now, send later — up to a year ahead, to a person or a group.</p>
+    </div>
+    <div class="sc-card sc-spot sc-hover b-md" data-reveal data-delay="200">
+      <div class="sc-feat-icon i-green"><i class="bi bi-images"></i></div>
+      <h3>Private media</h3>
+      <p>Photos, PDFs, Word and ZIP files — visible only to the people in the chat.</p>
+    </div>
+    <div class="sc-card sc-spot sc-hover b-lg" data-reveal>
+      <div class="sc-feat-icon i-indigo"><i class="bi bi-shield-lock-fill"></i></div>
+      <h3>Secure by default</h3>
+      <p>Email OTP verification, rate-limited logins, per-code attempt limits and strict upload validation keep accounts and files safe.</p>
+    </div>
+    <div class="sc-card sc-spot sc-hover b-lg" data-reveal data-delay="100">
+      <div class="sc-feat-icon i-violet"><i class="bi bi-moon-stars-fill"></i></div>
+      <h3>Dark &amp; light, beautifully</h3>
+      <p>Switch themes with one click — your choice is remembered. Fully responsive from 360 px phones to ultra-wide monitors.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ═════════════ HOW IT WORKS ═════════════ -->
+<section class="sc-section">
+  <div class="sc-section-head" data-reveal>
+    <span class="sc-hero-eyebrow"><b>HOW IT WORKS</b> Up and running in a minute</span>
+    <h2>Three steps. <span class="sc-gradient-text">That's it.</span></h2>
+  </div>
+  <div class="sc-steps">
+    <div class="sc-card sc-step sc-spot" data-reveal><h3 class="h5 fw-bold">Create your account</h3><p class="text-muted-sc mb-0">Sign up with your email and confirm it with a 6-digit code.</p></div>
+    <div class="sc-card sc-step sc-spot" data-reveal data-delay="120"><h3 class="h5 fw-bold">Find your people</h3><p class="text-muted-sc mb-0">Search by username, start a chat or build a group in seconds.</p></div>
+    <div class="sc-card sc-step sc-spot" data-reveal data-delay="240"><h3 class="h5 fw-bold">Chat, schedule, let AI help</h3><p class="text-muted-sc mb-0">Send media, schedule messages and get smart reply suggestions.</p></div>
+  </div>
+</section>
+
+<!-- ═════════════ NUMBERS (facts about the product) ═════════════ -->
+<section class="sc-section py-0">
+  <div class="sc-stats">
+    <div class="sc-card sc-stat" data-reveal><b class="sc-gradient-text" data-count="2">0</b><span>languages for AI replies</span></div>
+    <div class="sc-card sc-stat" data-reveal data-delay="80"><b class="sc-gradient-text" data-count="10" data-suffix=" MB">0</b><span>per attachment</span></div>
+    <div class="sc-card sc-stat" data-reveal data-delay="160"><b class="sc-gradient-text" data-count="5" data-suffix=" min">0</b><span>OTP validity</span></div>
+    <div class="sc-card sc-stat" data-reveal data-delay="240"><b class="sc-gradient-text" data-count="365" data-suffix=" d">0</b><span>schedule ahead</span></div>
+  </div>
+</section>
+
+<!-- ═════════════ CTA ═════════════ -->
+<section class="sc-section">
+  <div class="sc-cta" data-reveal="zoom">
+    <h2 class="sc-display fw-bold" style="font-size:clamp(1.9rem,4.5vw,3.2rem);letter-spacing:-.04em">Ready to chat <span class="sc-gradient-text">smarter</span>?</h2>
+    <p class="text-muted-sc mx-auto mb-4" style="max-width:520px">Join SmartChat and feel the difference of an interface designed to be loved.</p>
+    <a href="{% url 'accounts:signup' %}" class="btn sc-btn-primary sc-btn-lg sc-magnetic">Create free account <i class="bi bi-arrow-right ms-2"></i></a>
+  </div>
+</section>
+
+<footer class="sc-footer">© {% now "Y" %} SmartChat · Real-time chat built with Django Channels &amp; Gemini AI</footer>
+{% endblock %}

@@ -1,5 +1,4 @@
-// SmartChat — Global JS utilities (Phase 1 skeleton)
-// Full WebSocket logic added in Phase 3
+// SmartChat — Global JS utilities
 
 const SmartChat = {
   // Format timestamp to HH:MM
@@ -21,34 +20,56 @@ const SmartChat = {
 
   // Show a temporary toast (in case backend messages aren't available)
   toast(msg, type = 'info') {
-    const wrap = document.querySelector('.sc-toast-container');
-    if (!wrap) return;
+    let wrap = document.querySelector('.sc-toast-container');
+    if (!wrap) {                       // pages without flash messages have no container yet
+      wrap = document.createElement('div');
+      wrap.className = 'sc-toast-container position-fixed top-0 end-0 p-3';
+      document.body.appendChild(wrap);
+    }
     const id = 'toast-' + Date.now();
     const icons = { success: 'check-circle', error: 'exclamation-circle', info: 'info-circle', warning: 'exclamation-triangle' };
-    const escaped = msg.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const escaped = String(msg ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
     wrap.insertAdjacentHTML('beforeend', `
       <div id="${id}" class="toast show align-items-center sc-toast sc-toast-${type}" role="alert">
         <div class="d-flex">
           <div class="toast-body">
             <i class="bi bi-${icons[type] || 'info-circle'} me-2"></i>${escaped}
           </div>
-          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+          <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
         </div>
       </div>`);
     setTimeout(() => document.getElementById(id)?.remove(), 4000);
   },
 
-  // CSRF token helper for fetch()
   getCookie(name) {
     const v = document.cookie.match('(^|;) ?' + name + '=([^;]*)(;|$)');
     return v ? v[2] : null;
   },
 
+  // CSRF token for fetch(). In production the csrftoken cookie is HttpOnly (so JS cannot read
+  // it); the token is therefore also rendered into <meta name="csrf-token"> by base.html.
+  csrfToken() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return (meta && meta.content) || this.getCookie('csrftoken') || '';
+  },
+
   csrfHeaders() {
-    return {
-      'Content-Type': 'application/json',
-      'X-CSRFToken': this.getCookie('csrftoken'),
-    };
+    return { 'Content-Type': 'application/json', 'X-CSRFToken': this.csrfToken() };
+  },
+
+  // HTML-escape text before putting it into innerHTML / attributes
+  esc(s) {
+    return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                          .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  },
+
+  // <input type="datetime-local"> value for "now + hours", in the user's LOCAL time
+  // (toISOString() would give UTC and shift the default by the user's UTC offset)
+  localInputValue(hoursAhead = 1) {
+    const d = new Date(Date.now() + hoursAhead * 3600e3);
+    d.setMinutes(0, 0, 0);
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   },
 };
 
@@ -57,34 +78,4 @@ document.addEventListener('input', e => {
   if (e.target.classList.contains('sc-msg-input')) {
     SmartChat.autoResize(e.target);
   }
-});
-
-// OTP input auto-advance
-document.addEventListener('DOMContentLoaded', () => {
-  const otpInputs = document.querySelectorAll('.sc-otp-input');
-  otpInputs.forEach((input, i) => {
-    input.addEventListener('input', () => {
-      if (input.value.length === 1 && i < otpInputs.length - 1) {
-        otpInputs[i + 1].focus();
-      }
-      // Combine all digits into hidden field
-      const hidden = document.getElementById('otp-combined');
-      if (hidden) hidden.value = [...otpInputs].map(x => x.value).join('');
-    });
-    input.addEventListener('keydown', e => {
-      if (e.key === 'Backspace' && !input.value && i > 0) {
-        otpInputs[i - 1].focus();
-      }
-    });
-    input.addEventListener('paste', e => {
-      const text = e.clipboardData.getData('text').trim();
-      if (/^\d{6}$/.test(text)) {
-        e.preventDefault();
-        [...text].forEach((ch, j) => { if (otpInputs[j]) otpInputs[j].value = ch; });
-        const hidden = document.getElementById('otp-combined');
-        if (hidden) hidden.value = text;
-        otpInputs[5]?.focus();
-      }
-    });
-  });
 });

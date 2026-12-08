@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% block title %}AI Assistant — SmartChat{% endblock %}
+{% block body_class %}in-room-page{% endblock %}
 
 {% block content %}
-<div class="sc-chat-layout">
+<div class="sc-chat-layout m-main in-room">
 
   <!-- Left panel — quick prompts -->
-  <div class="sc-sidebar" style="width:260px;min-width:260px">
+  <div class="sc-sidebar">
     <div class="sc-sidebar-header">
       <span class="sc-sidebar-title">
         <i class="bi bi-stars me-2 text-accent"></i>AI Assistant
@@ -50,7 +51,8 @@
 
     <!-- Header -->
     <div class="sc-chat-header">
-      <div class="sc-avatar" style="background:linear-gradient(135deg,#a855f7,#6366f1);color:#fff">
+      <a href="{% url 'chat:index' %}" class="sc-icon-btn sc-back-btn" aria-label="Back to chats"><i class="bi bi-chevron-left"></i></a>
+      <div class="sc-avatar sc-avatar-group" style="--h:270;background:linear-gradient(135deg,#a855f7,#6366f1)!important;color:#fff">
         <i class="bi bi-stars" style="font-size:18px"></i>
       </div>
       <div style="flex:1">
@@ -59,7 +61,7 @@
           <span class="sc-online-dot"></span> Ready
         </div>
       </div>
-      <span class="sc-ai-badge">Gemini 1.5 Flash</span>
+      <span class="sc-ai-badge"><i class="bi bi-stars me-1"></i>Powered by Gemini</span>
     </div>
 
     <!-- Messages -->
@@ -83,6 +85,13 @@
       </span>
     </div>
 
+    <!-- Quick prompts (phones: the left panel is hidden) -->
+    <div class="sc-prompt-chips d-lg-none">
+      {% for prompt in prompts %}
+        <button type="button" class="sc-chip quick-prompt" data-prompt="{{ prompt.text }}"><i class="bi bi-{{ prompt.icon }}"></i>{{ prompt.label }}</button>
+      {% endfor %}
+    </div>
+
     <!-- Input -->
     <div class="sc-input-bar">
       <textarea class="form-control sc-msg-input" id="ai-input"
@@ -96,20 +105,10 @@
 </div>
 {% endblock %}
 
-{% block extra_css %}
-<style>
-.sc-typing-dots span { animation: blink 1.2s infinite; display:inline-block; }
-.sc-typing-dots span:nth-child(2) { animation-delay:.2s; }
-.sc-typing-dots span:nth-child(3) { animation-delay:.4s; }
-@keyframes blink { 0%,80%,100%{opacity:0} 40%{opacity:1} }
-.active-lang { background:var(--sc-accent)!important; color:#000!important; }
-.quick-prompt:hover { background:var(--sc-surface-2)!important; }
-</style>
-{% endblock %}
 
 {% block extra_js %}
 <script>
-const CSRF      = SmartChat.getCookie('csrftoken');
+const CSRF      = SmartChat.csrfToken();
 const container = document.getElementById('ai-messages');
 const input     = document.getElementById('ai-input');
 const thinking  = document.getElementById('thinking-bar');

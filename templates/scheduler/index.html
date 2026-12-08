@@ -1,7 +1,75 @@
 {% extends "base.html" %}
 {% block title %}Scheduled — SmartChat{% endblock %}
+
 {% block content %}
-<div class="container py-4">
-  <p class="text-muted-sc">Scheduler UI — Phase 7</p>
+<div class="sc-page" style="max-width:900px;margin:0 auto;width:100%">
+  <div class="sc-page-head">
+    <div>
+      <h1 class="sc-page-title">Scheduled <span class="sc-gradient-text">messages</span></h1>
+      <p class="text-muted-sc mb-0">Messages waiting to be delivered. Cancel any time before they send.</p>
+    </div>
+    <a href="{% url 'chat:index' %}" class="btn sc-btn-outline px-3"><i class="bi bi-chat-dots me-2"></i>Open chats</a>
+  </div>
+
+  <div id="sched-list" class="d-grid gap-3" aria-live="polite">
+    {% for i in "123" %}<div class="sc-card p-4"><div class="sc-skel" style="width:30%;height:14px"></div><div class="sc-skel mt-3" style="width:80%;height:16px"></div><div class="sc-skel mt-2" style="width:45%;height:12px"></div></div>{% endfor %}
+  </div>
+
+  <p class="text-muted-sc text-center mt-4" style="font-size:.85rem"><i class="bi bi-info-circle me-1"></i>To schedule a message, type it in any chat and tap the <i class="bi bi-calendar-event"></i> button.</p>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const list = document.getElementById('sched-list'), esc = SmartChat.esc;
+  const empty = `<div class="sc-empty-chat py-5"><div class="sc-empty-icon" style="background:var(--sc-grad-warm)"><i class="bi bi-clock-history"></i></div>
+    <h2 class="h4 fw-bold">Nothing scheduled</h2><p class="text-muted-sc">Write now, send later — your queue is empty.</p></div>`;
+
+  function fmt(iso) {
+    const d = new Date(iso), diff = d - Date.now(), h = Math.round(diff / 36e5);
+    const rel = diff < 0 ? 'sending…' : diff < 36e5 ? `in ${Math.max(1, Math.round(diff / 6e4))} min` : h < 48 ? `in ${h} h` : `in ${Math.round(h / 24)} days`;
+    return { abs: d.toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), rel };
+  }
+
+  async function load() {
+    try {
+      const res = await fetch('{% url "chat:list_scheduled" %}');
+      if (!res.ok) throw new Error(res.status);
+      const { results } = await res.json();
+      if (!results.length) { list.innerHTML = empty; return; }
+      list.innerHTML = results.map((m, i) => { const t = fmt(m.scheduled_time); return `
+        <div class="sc-card sc-spot p-4 d-flex gap-3 align-items-start" id="sch-${Number(m.id)}" style="animation:fadeUp .6s var(--sc-ease) both;animation-delay:${i * 80}ms">
+          <div class="sc-feat-icon ${m.is_group ? 'i-pink' : 'i-violet'} mb-0" style="width:46px;height:46px;font-size:20px;flex-shrink:0"><i class="bi ${m.is_group ? 'bi-people-fill' : 'bi-person-fill'}"></i></div>
+          <div style="flex:1;min-width:0">
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+              <span class="fw-bold">${m.is_group ? '' : '@'}${esc(m.target_name)}</span>
+              <span class="sc-ai-badge"><i class="bi bi-clock me-1"></i>${esc(t.rel)}</span>
+            </div>
+            <div style="overflow-wrap:anywhere">${esc(m.body)}</div>
+            <div class="text-muted-sc mt-2" style="font-size:.8rem"><i class="bi bi-calendar-event me-1"></i>${esc(t.abs)}</div>
+          </div>
+          <button class="sc-icon-btn" style="color:var(--sc-danger)" data-cancel="${Number(m.id)}" aria-label="Cancel scheduled message" title="Cancel"><i class="bi bi-trash3"></i></button>
+        </div>`; }).join('');
+    } catch (e) {
+      list.innerHTML = '<div class="sc-card p-4 text-center" style="color:var(--sc-danger)">Could not load your scheduled messages. Please refresh.</div>';
+    }
+  }
+
+  list.addEventListener('click', async e => {
+    const btn = e.target.closest('[data-cancel]');
+    if (!btn || !confirm('Cancel this scheduled message?')) return;
+    const id = btn.dataset.cancel;
+    try {
+      const res = await fetch(`/chat/scheduled-cancel/${id}/`, { method: 'POST', headers: { 'X-CSRFToken': SmartChat.csrfToken() } });
+      if (!res.ok) throw new Error();
+      const card = document.getElementById('sch-' + id);
+      card.style.transition = 'all .4s var(--sc-ease)'; card.style.opacity = 0; card.style.transform = 'translateX(40px) scale(.95)';
+      setTimeout(() => { card.remove(); if (!list.children.length) list.innerHTML = empty; }, 400);
+      SmartChat.toast('Scheduled message cancelled.', 'success');
+    } catch (err) { SmartChat.toast('Could not cancel. Try again.', 'error'); }
+  });
+  load();
+})();
+</script>
 {% endblock %}

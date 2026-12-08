@@ -2,7 +2,7 @@
 {% block title %}Media — {{ group.name }}{% endblock %}
 
 {% block content %}
-<div class="container py-4" style="max-width:860px">
+<div class="sc-page" style="max-width:980px;margin:0 auto;width:100%">
 
   <div class="d-flex align-items-center gap-3 mb-4">
     <a href="{% url 'chat:group_room' group.pk %}" class="sc-icon-btn">
@@ -21,17 +21,12 @@
     <div class="row g-2">
       {% for msg in media_msgs %}
         {% if msg.media_type == 'image' %}
-          <div class="col-4 col-md-3">
+          <div class="col-4 col-md-3 sc-gallery-item" style="--i:{{ forloop.counter0 }}">
             <div style="position:relative">
-              <img src="{{ msg.media.url }}" alt="Image"
-                   style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;
-                          cursor:pointer;transition:opacity 0.2s"
-                   onclick="openLightbox('{{ msg.media.url }}')"
-                   onmouseover="this.style.opacity='0.8'"
-                   onmouseout="this.style.opacity='1'" />
+              <img src="{{ msg.media.url }}" alt="Shared image" class="sc-gallery-thumb" loading="lazy" onclick="openLightbox('{{ msg.media.url }}')" />
               <div style="position:absolute;bottom:4px;left:4px;font-size:0.65rem;
-                          background:rgba(0,0,0,0.6);color:#fff;padding:2px 6px;
-                          border-radius:4px">
+                          background:rgba(0,0,0,0.6);color:#fff;padding:2px 8px;
+                          border-radius:8px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)">
                 {{ msg.sender.full_name|truncatechars:12 }}
               </div>
             </div>
@@ -53,7 +48,7 @@
             <div style="flex:1;min-width:0">
               <div style="font-size:0.875rem;font-weight:600;color:var(--sc-text);
                           white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                {{ msg.media.name|slice:"12:"|default:"File" }}
+                {{ msg.media_filename|default:"File" }}
               </div>
               <div style="font-size:0.75rem;color:var(--sc-text-muted)">
                 {{ msg.timestamp|date:"d M Y, h:i A" }} · {{ msg.sender.full_name }}

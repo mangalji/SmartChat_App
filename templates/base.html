@@ -1,18 +1,32 @@
 <!DOCTYPE html>
-<html lang="en" data-bs-theme="dark">
+<html lang="en" class="no-js" data-theme="dark" data-bs-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="csrf-token" content="{{ csrf_token }}" />
+  <meta name="theme-color" content="#06070d" />
+  <meta name="description" content="SmartChat — real-time chat with AI-powered replies, groups, scheduled messages and secure OTP login." />
   <title>{% block title %}SmartChat{% endblock %}</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%237c5cff'/%3E%3Cstop offset='1' stop-color='%2322d3ee'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='url(%23g)'/%3E%3Cpath d='M18 22a6 6 0 0 1 6-6h16a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6H31l-9 7v-7a6 6 0 0 1-4-6z' fill='white'/%3E%3C/svg%3E" />
 
-  <!-- Google Fonts -->
+  <!-- Apply the saved / system theme before first paint (no flash) -->
+  <script>
+    (function () {
+      var d = document.documentElement, t = 'dark';
+      d.classList.remove('no-js');
+      try { t = localStorage.getItem('sc-theme') || (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'); } catch (e) {}
+      d.dataset.theme = t; d.dataset.bsTheme = t;
+      var m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = t === 'dark' ? '#06070d' : '#f3f4fb';
+    })();
+  </script>
+
+  <!-- Fonts: Sora (display) · Plus Jakarta Sans (UI) · JetBrains Mono · Noto Sans Devanagari (Hindi) -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap" rel="stylesheet" />
 
-  <!-- Bootstrap 5.3 -->
+  <!-- Bootstrap 5.3 + Icons -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet" />
-  <!-- Bootstrap Icons -->
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" />
 
   {% load static %}
@@ -20,114 +34,103 @@
 
   {% block extra_css %}{% endblock %}
 </head>
-<body>
+<body class="{% if user.is_authenticated %}has-tabbar{% endif %} {% block body_class %}{% endblock %}">
 
-<!-- ══════════════════════════════════════════
-     NAVBAR
-══════════════════════════════════════════ -->
+<!-- Living background -->
+<div class="sc-bg" aria-hidden="true">
+  <div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+  <div class="grid"></div><div class="grain"></div>
+</div>
+
+{% with ns=request.resolver_match.namespace page=request.resolver_match.url_name %}
+<!-- ══════════════ NAVBAR ══════════════ -->
 <nav class="navbar navbar-expand-lg sc-navbar px-3 px-lg-4">
-  <a class="navbar-brand sc-brand" href="{% url 'chat:index' %}">
+  <a class="navbar-brand sc-brand m-0" href="{% if user.is_authenticated %}{% url 'chat:index' %}{% else %}{% url 'home' %}{% endif %}">
     <span class="sc-brand-icon"><i class="bi bi-chat-dots-fill"></i></span>
-    Smart<span class="sc-brand-accent">Chat</span>
+    <span>Smart<span class="sc-brand-accent">Chat</span></span>
   </a>
-
-  <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navMain">
-    <i class="bi bi-list fs-4 text-white"></i>
-  </button>
 
   <div class="collapse navbar-collapse" id="navMain">
     <ul class="navbar-nav ms-auto align-items-lg-center gap-1">
       {% if user.is_authenticated %}
-        <li class="nav-item">
-          <a class="nav-link sc-nav-link" href="{% url 'chat:index' %}">
-            <i class="bi bi-chat-left-text me-1"></i>Chats
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link sc-nav-link" href="{% url 'chat:group_list' %}">
-            <i class="bi bi-people me-1"></i>Groups
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link sc-nav-link" href="#" onclick="document.getElementById('view-scheduled-btn').click(); return false;">
-            <i class="bi bi-clock me-1"></i>Scheduled
-          </a>
-        </li>
-        <li class="nav-item">
-          <a class="nav-link sc-nav-link" href="{% url 'ai_assist:assistant' %}">
-            <i class="bi bi-stars me-1"></i>AI Chat
-          </a>
-        </li>
-        <li class="nav-item ms-lg-2">
-          <div class="dropdown">
-            <button class="btn sc-user-btn dropdown-toggle" data-bs-toggle="dropdown">
-              <span class="sc-avatar-sm">{{ user.username|slice:":1"|upper }}</span>
-              <span class="ms-2 d-none d-lg-inline">@{{ user.username|truncatechars:16 }}</span>
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end sc-dropdown">
-              <li><span class="dropdown-item-text small text-muted px-3">{{ user.email }}</span></li>
-              <li><hr class="dropdown-divider border-secondary"></li>
-              <li>
-                <form method="post" action="{% url 'accounts:logout' %}">
-                  {% csrf_token %}
-                  <button type="submit" class="dropdown-item sc-dropdown-item">
-                    <i class="bi bi-box-arrow-right me-2"></i>Logout
-                  </button>
-                </form>
-              </li>
-            </ul>
-          </div>
-        </li>
+      <li class="nav-item"><a class="nav-link" href="{% url 'chat:invitations' %}">🔔 Invitations ({{ user.group_invitations.count }})</a></li>
+      {% endif %}
+      {% if user.is_authenticated %}
+        <li class="nav-item"><a class="nav-link sc-nav-link {% if ns == 'chat' and page != 'group_list' and page != 'group_room' and page != 'create_group' and page != 'group_media_gallery' %}active{% endif %}" href="{% url 'chat:index' %}"><i class="bi bi-chat-left-text me-1"></i>Chats</a></li>
+        <li class="nav-item"><a class="nav-link sc-nav-link {% if page == 'group_list' or page == 'group_room' or page == 'create_group' or page == 'group_media_gallery' %}active{% endif %}" href="{% url 'chat:group_list' %}"><i class="bi bi-people me-1"></i>Groups</a></li>
+        <li class="nav-item"><a class="nav-link sc-nav-link {% if ns == 'scheduler' %}active{% endif %}" href="{% url 'scheduler:index' %}"><i class="bi bi-clock me-1"></i>Scheduled</a></li>
+        <li class="nav-item"><a class="nav-link sc-nav-link {% if ns == 'ai_assist' %}active{% endif %}" href="{% url 'ai_assist:assistant' %}"><i class="bi bi-stars me-1"></i>AI Chat</a></li>
       {% else %}
-        <li class="nav-item">
-          <a class="btn sc-btn-outline btn-sm px-3" href="{% url 'accounts:login' %}">Login</a>
-        </li>
-        <li class="nav-item">
-          <a class="btn sc-btn-primary btn-sm px-3 ms-1" href="{% url 'accounts:signup' %}">Sign Up</a>
-        </li>
+        <li class="nav-item"><a class="btn sc-btn-ghost btn-sm px-3" href="{% url 'accounts:login' %}">Log in</a></li>
+        <li class="nav-item"><a class="btn sc-btn-primary btn-sm px-3 ms-1" href="{% url 'accounts:signup' %}">Get started</a></li>
       {% endif %}
     </ul>
   </div>
+
+  <div class="d-flex align-items-center gap-2 ms-auto ms-lg-3">
+    <button type="button" class="sc-theme-toggle" aria-label="Toggle light / dark theme" title="Toggle theme">
+      <i class="bi bi-sun-fill"></i><i class="bi bi-moon-stars-fill"></i>
+    </button>
+    {% if user.is_authenticated %}
+      <div class="dropdown">
+        <button class="btn sc-user-btn dropdown-toggle d-flex align-items-center" data-bs-toggle="dropdown" aria-label="Account menu">
+          <span class="sc-avatar-sm">{{ user.username|slice:":1"|upper }}</span>
+          <span class="ms-2 d-none d-lg-inline">@{{ user.username|truncatechars:16 }}</span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end sc-dropdown">
+          <li><span class="dropdown-item-text small text-muted px-3">{{ user.full_name }}<br>{{ user.email }}</span></li>
+          <li><hr class="dropdown-divider"></li>
+          <li>
+            <form method="post" action="{% url 'accounts:logout' %}">
+              {% csrf_token %}
+              <button type="submit" class="dropdown-item sc-dropdown-item"><i class="bi bi-box-arrow-right me-2"></i>Log out</button>
+            </form>
+          </li>
+        </ul>
+      </div>
+    {% endif %}
+  </div>
 </nav>
 
-<!-- ══════════════════════════════════════════
-     FLASH MESSAGES
-══════════════════════════════════════════ -->
-{% if messages %}
-  <div class="sc-toast-container position-fixed top-0 end-0 p-3" style="z-index:9999; margin-top:64px;">
+<!-- ══════════════ FLASH MESSAGES ══════════════ -->
+<div class="sc-toast-container position-fixed top-0 end-0 p-3" aria-live="polite">
     {% for message in messages %}
       <div class="toast show align-items-center sc-toast sc-toast-{{ message.tags }}" role="alert">
         <div class="d-flex">
           <div class="toast-body">
-            {% if message.tags == 'error' or message.tags == 'danger' %}
-              <i class="bi bi-exclamation-circle me-2 text-danger"></i>
-            {% elif message.tags == 'success' %}
-              <i class="bi bi-check-circle me-2 text-success"></i>
-            {% else %}
-              <i class="bi bi-info-circle me-2 text-info"></i>
-            {% endif %}
+            {% if message.tags == 'error' or message.tags == 'danger' %}<i class="bi bi-exclamation-circle-fill me-2 text-danger"></i>
+            {% elif message.tags == 'success' %}<i class="bi bi-check-circle-fill me-2 text-success"></i>
+            {% else %}<i class="bi bi-info-circle-fill me-2 text-info"></i>{% endif %}
             {{ message }}
           </div>
-          <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+          <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
         </div>
       </div>
     {% endfor %}
-  </div>
-{% endif %}
+</div>
 
-<!-- ══════════════════════════════════════════
-     MAIN CONTENT
-══════════════════════════════════════════ -->
+<!-- ══════════════ MAIN ══════════════ -->
 <main class="sc-main">
   {% block content %}{% endblock %}
 </main>
 
+<!-- ══════════════ MOBILE TAB BAR ══════════════ -->
+{% if user.is_authenticated %}
+<nav class="sc-tabbar" aria-label="Primary">
+  <a class="sc-tab {% if ns == 'chat' and page != 'group_list' and page != 'group_room' and page != 'create_group' and page != 'group_media_gallery' %}active{% endif %}" href="{% url 'chat:index' %}"><i class="bi bi-chat-dots-fill"></i>Chats</a>
+  <a class="sc-tab {% if page == 'group_list' or page == 'group_room' or page == 'create_group' or page == 'group_media_gallery' %}active{% endif %}" href="{% url 'chat:group_list' %}"><i class="bi bi-people-fill"></i>Groups</a>
+  <a class="sc-tab {% if ns == 'ai_assist' %}active{% endif %}" href="{% url 'ai_assist:assistant' %}"><i class="bi bi-stars"></i>AI</a>
+  <a class="sc-tab {% if ns == 'scheduler' %}active{% endif %}" href="{% url 'scheduler:index' %}"><i class="bi bi-clock-history"></i>Scheduled</a>
+</nav>
+{% endif %}
+{% endwith %}
+
 <!-- Scheduled Messages Modal -->
 <div class="modal fade" id="globalScheduledModal" tabindex="-1">
   <div class="modal-dialog modal-dialog-centered modal-lg">
-    <div class="sc-auth-card p-4 w-100" style="max-height:80vh; overflow-y:auto">
+    <div class="sc-auth-card modal-card p-4 w-100" style="max-height:80vh; overflow-y:auto">
       <div class="d-flex justify-content-between align-items-center mb-4">
-        <h5 class="mb-0">Your Scheduled Messages</h5>
+        <h5 class="mb-0 fw-bold"><i class="bi bi-clock-history me-2 text-accent"></i>Scheduled messages</h5>
         <button class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
       </div>
       <div id="scheduled-messages-list">
@@ -139,80 +142,73 @@
 
 <!-- Bootstrap JS -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="{% static 'js/chat.js' %}"></script>
+<script src="{% static 'js/ui.js' %}"></script>
 
 <!-- Global Script -->
 <script>
-  // Helper for CSRF
-  const CSRF_TOKEN = '{% csrf_token %}' ? '{{ csrf_token }}' : '';
-
   // Auto-dismiss toasts
   document.querySelectorAll('.toast').forEach(el => {
-    setTimeout(() => {
-      const toast = bootstrap.Toast.getOrCreateInstance(el);
-      toast.hide();
-    }, 4000);
+    setTimeout(() => bootstrap.Toast.getOrCreateInstance(el).hide(), 4000);
   });
 
-  // Scheduled Messages View Logic
-  (function() {
-    const btn = document.getElementById('view-scheduled-btn');
-    if (!btn) return;
+  // Scheduled-messages modal: opened from the navbar link or the sidebar clock button
+  (function () {
+    const triggers = document.querySelectorAll('[data-open-scheduled]');
+    if (!triggers.length) return;
 
-    const modalEl = document.getElementById('globalScheduledModal');
-    const modal = new bootstrap.Modal(modalEl);
+    const modal  = new bootstrap.Modal(document.getElementById('globalScheduledModal'));
     const listEl = document.getElementById('scheduled-messages-list');
+    const esc    = SmartChat.esc;
+    const empty  = '<p class="text-center py-5 text-muted">No pending messages scheduled.</p>';
 
-    btn.addEventListener('click', async () => {
+    triggers.forEach(t => t.addEventListener('click', async e => {
+      e.preventDefault();
       modal.show();
       await refreshScheduled();
-    });
+    }));
 
     async function refreshScheduled() {
       listEl.innerHTML = '<p class="text-center py-5 text-muted">Loading pending messages…</p>';
       try {
         const res = await fetch('{% url "chat:list_scheduled" %}');
+        if (!res.ok) throw new Error(res.status);
         const data = await res.json();
-        
-        if (data.results.length === 0) {
-          listEl.innerHTML = '<p class="text-center py-5 text-muted">No pending messages scheduled.</p>';
-          return;
-        }
+        if (!data.results.length) { listEl.innerHTML = empty; return; }
 
+        // Every server-provided string is escaped (group names are chosen by other users).
         listEl.innerHTML = data.results.map(m => `
-          <div class="sc-card p-3 mb-2 d-flex justify-content-between align-items-center" id="sch-${m.id}">
+          <div class="sc-card p-3 mb-2 d-flex justify-content-between align-items-center" id="sch-${Number(m.id)}">
             <div style="flex:1; min-width:0">
               <div class="d-flex align-items-center gap-2 mb-1">
                 <span class="badge bg-secondary" style="font-size:0.65rem">${m.is_group ? 'Group' : 'Direct'}</span>
-                <span class="fw-bold" style="font-size:0.85rem">${m.is_group ? '' : '@'}${m.target_name}</span>
+                <span class="fw-bold" style="font-size:0.85rem">${m.is_group ? '' : '@'}${esc(m.target_name)}</span>
               </div>
-              <div class="text-truncate mb-1" style="font-size:0.9rem">${m.body}</div>
-              <div class="small text-muted"><i class="bi bi-clock me-1"></i>${new Date(m.scheduled_time).toLocaleString()}</div>
+              <div class="text-truncate mb-1" style="font-size:0.9rem">${esc(m.body)}</div>
+              <div class="small text-muted"><i class="bi bi-clock me-1"></i>${esc(new Date(m.scheduled_time).toLocaleString())}</div>
             </div>
-            <button class="btn btn-sm text-danger border-0 p-2" onclick="cancelScheduled(${m.id})" title="Cancel">
+            <button class="btn btn-sm text-danger border-0 p-2" data-cancel-id="${Number(m.id)}" title="Cancel">
               <i class="bi bi-trash3 fs-5"></i>
             </button>
-          </div>
-        `).join('');
+          </div>`).join('');
       } catch (err) {
         listEl.innerHTML = '<p class="text-center py-5 text-danger">Failed to load messages.</p>';
       }
     }
 
-    window.cancelScheduled = async (id) => {
-      if (!confirm('Cancel this scheduled message?')) return;
+    listEl.addEventListener('click', async e => {
+      const btn = e.target.closest('[data-cancel-id]');
+      if (!btn || !confirm('Cancel this scheduled message?')) return;
+      const id = btn.dataset.cancelId;
       try {
         const res = await fetch(`/chat/scheduled-cancel/${id}/`, {
-          method: 'POST',
-          headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+          method: 'POST', headers: { 'X-CSRFToken': SmartChat.csrfToken() },
         });
-        if (res.ok) {
-          document.getElementById('sch-' + id).remove();
-          if (listEl.children.length === 0) {
-            listEl.innerHTML = '<p class="text-center py-5 text-muted">No pending messages scheduled.</p>';
-          }
-        }
-      } catch (err) { alert('Failed to cancel.'); }
-    };
+        if (!res.ok) throw new Error(res.status);
+        document.getElementById('sch-' + id)?.remove();
+        if (!listEl.children.length) listEl.innerHTML = empty;
+      } catch (err) { SmartChat.toast('Failed to cancel.', 'error'); }
+    });
   })();
 </script>
 

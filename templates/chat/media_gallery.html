@@ -2,7 +2,7 @@
 {% block title %}Media — {{ other.full_name }}{% endblock %}
 
 {% block content %}
-<div class="container py-4" style="max-width:860px">
+<div class="sc-page" style="max-width:980px;margin:0 auto;width:100%">
 
   <div class="d-flex align-items-center gap-3 mb-4">
     <a href="{% url 'chat:dm_room' other.pk %}" class="sc-icon-btn">
@@ -26,14 +26,8 @@
     <div class="row g-2" id="gallery-grid">
       {% for msg in media_msgs %}
         {% if msg.media_type == 'image' %}
-          <div class="col-4 col-md-3">
-            <div class="sc-gallery-thumb" onclick="openLightbox('{{ msg.media.url }}')">
-              <img src="{{ msg.media.url }}" alt="Image"
-                   style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;cursor:pointer;
-                          transition:opacity 0.2s"
-                   onmouseover="this.style.opacity='0.8'"
-                   onmouseout="this.style.opacity='1'" />
-            </div>
+          <div class="col-4 col-md-3 sc-gallery-item" style="--i:{{ forloop.counter0 }}">
+            <img src="{{ msg.media.url }}" alt="Shared image" class="sc-gallery-thumb" loading="lazy" onclick="openLightbox('{{ msg.media.url }}')" />
           </div>
         {% endif %}
       {% endfor %}
@@ -56,7 +50,7 @@
             <div style="flex:1;min-width:0">
               <div style="font-size:0.875rem;font-weight:600;color:var(--sc-text);
                           white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-                {{ msg.media.name|slice:"11:"|default:"File" }}
+                {{ msg.media_filename|default:"File" }}
               </div>
               <div style="font-size:0.75rem;color:var(--sc-text-muted)">
                 {{ msg.timestamp|date:"d M Y, h:i A" }} · by {{ msg.sender.full_name }}

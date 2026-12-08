@@ -28,7 +28,7 @@ class UserAdmin(BaseUserAdmin):
 
 @admin.register(OTP)
 class OTPAdmin(admin.ModelAdmin):
-    list_display  = ['user', 'code', 'purpose', 'is_used', 'created_at']
+    list_display  = ['user', 'purpose', 'is_used', 'attempts', 'created_at']
     list_filter   = ['purpose', 'is_used']
-    search_fields = ['user__email', 'code']
-    readonly_fields = ['created_at']
+    search_fields = ['user__email']
+    readonly_fields = ['user', 'code', 'purpose', 'is_used', 'attempts', 'created_at']

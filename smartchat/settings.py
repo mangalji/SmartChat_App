@@ -1,6 +1,7 @@
 import os
 from pathlib import Path
 from decouple import config
+import dj_database_url
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -11,8 +12,12 @@ SECRET_KEY = config('SECRET_KEY')
 DEBUG = config('DEBUG', default=False, cast=bool)
 
 if DEBUG:
-    # In development, allow common local hostnames
-    ALLOWED_HOSTS = ['*']
+    # In development, allow common local hostnames (extra hosts via ALLOWED_HOSTS env)
+    ALLOWED_HOSTS = config(
+        'ALLOWED_HOSTS',
+        default='localhost,127.0.0.1,[::1],testserver',
+        cast=lambda v: [s.strip() for s in v.split(',') if s.strip()],
+    )
 else:
     # In production, require explicit configuration (no wildcard)
     ALLOWED_HOSTS = config(
@@ -42,6 +47,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',   # serves /static/ in production
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -92,9 +98,7 @@ if REDIS_URL:
             }
         }
     }
-    # Move sessions to Redis for speed
-    SESSION_ENGINE = 'django.contrib.sessions.backends.cache'
-    SESSION_CACHE_ALIAS = 'default'
+    # NOTE: SESSION_ENGINE is chosen once, in the SESSION section below.
 
     CHANNEL_LAYERS = {
         'default': {
@@ -117,22 +121,14 @@ else:
     }
 
 # --------------------------------------------------
-# DATABASE — MySQL
+# DATABASE — PostgreSQL
 # --------------------------------------------------
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.mysql',
-        'NAME': config('DB_NAME'),
-        'USER': config('DB_USER'),
-        'PASSWORD': config('DB_PASSWORD'),
-        'HOST': config('DB_HOST', default='127.0.0.1'),
-        'PORT': config('DB_PORT', default='3306'),
-        'OPTIONS': {
-            'charset': 'utf8mb4',
-            'init_command': "SET sql_mode='STRICT_TRANS_TABLES'",
-        },
-        'CONN_MAX_AGE': 60, # Persistent connections for speed/stability
-    }
+    'default': dj_database_url.parse(
+        config('DATABASE_URL'),
+        conn_max_age=60,
+        conn_health_checks=True,
+    ),
 }
 
 # --------------------------------------------------
@@ -203,17 +199,23 @@ DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='SmartChat <noreply@sm
 # --------------------------------------------------
 # SESSION
 # --------------------------------------------------
-SESSION_ENGINE = 'django.contrib.sessions.backends.db'
+# Redis available -> write-through cache in front of the DB (fast, but survives a Redis flush).
+SESSION_ENGINE = (
+    'django.contrib.sessions.backends.cached_db' if REDIS_URL
+    else 'django.contrib.sessions.backends.db'
+)
 SESSION_COOKIE_AGE = 86400          # 1 day
-SESSION_SAVE_EVERY_REQUEST = True
+SESSION_SAVE_EVERY_REQUEST = False   # True forced a DB write on every request (incl. each AJAX call)
+SESSION_COOKIE_SAMESITE = 'Lax'
+CSRF_COOKIE_SAMESITE = 'Lax'
 SESSION_COOKIE_HTTPONLY = True
 
 # --------------------------------------------------
 # SECURITY HEADERS (activated in production)
 # --------------------------------------------------
 if not DEBUG:
-    SECURE_BROWSER_XSS_FILTER = True
     SECURE_CONTENT_TYPE_NOSNIFF = True
+    SECURE_REFERRER_POLICY = 'same-origin'
     SECURE_HSTS_SECONDS = 31536000       # 1 year
     SECURE_HSTS_INCLUDE_SUBDOMAINS = True
     SECURE_HSTS_PRELOAD = True
@@ -222,16 +224,42 @@ if not DEBUG:
     CSRF_COOKIE_SECURE = True
     CSRF_COOKIE_HTTPONLY = True
     X_FRAME_OPTIONS = 'DENY'
+    # Behind a TLS-terminating proxy (nginx / ALB) Django must trust X-Forwarded-Proto,
+    # otherwise SECURE_SSL_REDIRECT loops forever.
+    if config('BEHIND_PROXY', default=True, cast=bool):
+        SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+CSRF_TRUSTED_ORIGINS = config(
+    'CSRF_TRUSTED_ORIGINS', default='',
+    cast=lambda v: [s.strip() for s in v.split(',') if s.strip()],
+)
+
+# --------------------------------------------------
+# UPLOAD LIMITS  (view enforces 10 MB per file; these cap what Django will buffer)
+# --------------------------------------------------
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2 * 1024 * 1024
+DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
 
 # --------------------------------------------------
 # OTP SETTINGS
 # --------------------------------------------------
 OTP_EXPIRY_SECONDS = 300            # 5 minutes
+OTP_MAX_ATTEMPTS = 5                # wrong guesses allowed per OTP (tracked in DB, not the session)
+OTP_EMAIL_ASYNC = True              # send mail in a background thread
+LOGIN_RATE_LIMIT = 10               # login attempts / window / (ip, email)
+LOGIN_RATE_WINDOW = 15 * 60
 
 # --------------------------------------------------
 # GEMINI API
 # --------------------------------------------------
 GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
+GEMINI_MODEL = config('GEMINI_MODEL', default='gemini-2.5-flash')
+AI_RATE_LIMIT = 20                  # AI requests per user per minute
+
+# --------------------------------------------------
+# SCHEDULER  (in-process APScheduler; safe to run on several instances)
+# --------------------------------------------------
+SCHEDULER_ENABLED = config('SCHEDULER_ENABLED', default=True, cast=bool)
 
 # --------------------------------------------------
 # LOGIN / LOGOUT REDIRECTS
@@ -239,3 +267,18 @@ GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
 LOGIN_URL = '/accounts/login/'
 LOGIN_REDIRECT_URL = '/chat/'
 LOGOUT_REDIRECT_URL = '/accounts/login/'
+
+# --------------------------------------------------
+# LOGGING
+# --------------------------------------------------
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'std': {'format': '%(asctime)s %(levelname)s %(name)s: %(message)s'},
+    },
+    'handlers': {
+        'console': {'class': 'logging.StreamHandler', 'formatter': 'std'},
+    },
+    'root': {'handlers': ['console'], 'level': config('LOG_LEVEL', default='INFO')},
+}

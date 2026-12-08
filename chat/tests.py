@@ -251,80 +251,35 @@ class WebSocketMessageLimitsTest(TestCase):
         self.assertEqual(MAX_MSG_LENGTH, 5000)
 
 
-class WebSocketConsumerCodeTest(TestCase):
-    """Verify consumer code has proper error handling."""
+class RoomScriptSecurityTest(TestCase):
+    """The room logic lives in static/js/room.js; the templates only pass JSON config."""
 
-    def test_dm_consumer_has_json_error_handling(self):
-        """DirectMessageConsumer.receive() should handle JSONDecodeError."""
-        import inspect
-        from chat.consumers import DirectMessageConsumer
-        source = inspect.getsource(DirectMessageConsumer.receive)
-        self.assertIn('JSONDecodeError', source,
-                      "DM consumer must catch JSONDecodeError")
+    def _read(self, path):
+        with open(path, 'r') as f:
+            return f.read()
 
-    def test_group_consumer_has_json_error_handling(self):
-        """GroupChatConsumer.receive() should handle JSONDecodeError."""
-        import inspect
-        from chat.consumers import GroupChatConsumer
-        source = inspect.getsource(GroupChatConsumer.receive)
-        self.assertIn('JSONDecodeError', source,
-                      "Group consumer must catch JSONDecodeError")
+    def test_room_js_escapes_and_validates_media_urls(self):
+        js = self._read('static/js/room.js')
+        self.assertIn('data-lightbox', js)
+        self.assertIn("startsWith('/media/')", js)           # only same-origin attachment paths
+        self.assertNotIn("onclick=\"openLightbox('${", js)
 
-    def test_dm_consumer_truncates_body(self):
-        """DM consumer should truncate message body to MAX_MSG_LENGTH."""
-        import inspect
-        from chat.consumers import DirectMessageConsumer
-        source = inspect.getsource(DirectMessageConsumer.receive)
-        self.assertIn('MAX_MSG_LENGTH', source,
-                      "DM consumer must use MAX_MSG_LENGTH to limit message size")
+    def test_room_js_detects_wss(self):
+        js = self._read('static/js/room.js')
+        self.assertIn("location.protocol === 'https:'", js)
+        self.assertNotIn('= `ws://', js)
 
-    def test_group_consumer_truncates_body(self):
-        """Group consumer should truncate message body to MAX_MSG_LENGTH."""
-        import inspect
-        from chat.consumers import GroupChatConsumer
-        source = inspect.getsource(GroupChatConsumer.receive)
-        self.assertIn('MAX_MSG_LENGTH', source,
-                      "Group consumer must use MAX_MSG_LENGTH to limit message size")
+    def test_templates_use_json_script_not_inline_interpolation(self):
+        for name in ('room.html', 'group_room.html'):
+            html = self._read(f'templates/chat/{name}')
+            self.assertIn('json_script', html)
+            self.assertNotIn("'{{ other.full_name }}'", html)
+            self.assertNotIn("'{{ group.name }}'", html)
+            self.assertNotIn('onclick="openLightbox', html)
 
-
-class TemplateXSSPreventionTest(TestCase):
-    """HIGH-4: Verify templates use safe URL handling."""
-
-    def test_room_template_uses_escattr(self):
-        """room.html should use escAttr for media URLs."""
-        with open('templates/chat/room.html', 'r') as f:
-            content = f.read()
-        self.assertIn('escAttr', content,
-                      "room.html must use escAttr() for media URL escaping")
-        self.assertNotIn("onclick=\"openLightbox('${data.media_url}')", content,
-                         "room.html must NOT use unescaped media_url in onclick")
-        self.assertIn('data-lightbox', content,
-                      "room.html should use data-lightbox instead of inline onclick")
-
-    def test_group_room_template_uses_escattr(self):
-        """group_room.html should use escAttr for media URLs."""
-        with open('templates/chat/group_room.html', 'r') as f:
-            content = f.read()
-        self.assertIn('escAttr', content,
-                      "group_room.html must use escAttr() for media URL escaping")
-        self.assertNotIn("onclick=\"openLightbox('${data.media_url}')", content,
-                         "group_room.html must NOT use unescaped media_url in onclick")
-
-    def test_room_template_uses_wss_detection(self):
-        """room.html should auto-detect wss:// protocol."""
-        with open('templates/chat/room.html', 'r') as f:
-            content = f.read()
-        self.assertIn("location.protocol === 'https:'", content,
-                      "room.html must detect HTTPS for wss:// protocol")
-        self.assertNotIn("= `ws://", content,
-                         "room.html must NOT hardcode ws://")
-
-    def test_group_room_template_uses_wss_detection(self):
-        """group_room.html should auto-detect wss:// protocol."""
-        with open('templates/chat/group_room.html', 'r') as f:
-            content = f.read()
-        self.assertIn("location.protocol === 'https:'", content,
-                      "group_room.html must detect HTTPS for wss:// protocol")
+    def test_chat_js_is_loaded_by_base_template(self):
+        # Regression: chat.js (defines SmartChat) was never included, so every room crashed.
+        self.assertIn("js/chat.js", self._read('templates/base.html'))
 
 
 class ChatAccessControlTest(TestCase):

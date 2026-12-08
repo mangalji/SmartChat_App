@@ -1,3 +1,5 @@
+import os
+
 from django.db import models
 from django.conf import settings
 from django.utils import timezone
@@ -26,9 +28,18 @@ class Message(models.Model):
 
     class Meta:
         ordering = ['timestamp']
+        indexes = [
+            models.Index(fields=['sender', 'receiver', 'timestamp']),
+            models.Index(fields=['receiver', 'is_read']),
+        ]
 
     def __str__(self):
         return f'{self.sender} → {self.receiver}: {self.body[:40]}'
+
+    @property
+    def media_filename(self):
+        """Original file name without the upload directory (used in templates)."""
+        return os.path.basename(self.media.name) if self.media else ''
 
     @staticmethod
     def get_room_name(user1_id, user2_id):
@@ -67,6 +78,16 @@ class GroupMember(models.Model):
         return f'{self.user.email} in {self.group.name}'
 
 
+class GroupInvitation(models.Model):
+    group = models.ForeignKey(ChatGroup, on_delete=models.CASCADE)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='group_invitations')
+    sender = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='sent_group_invitations')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['group', 'recipient'], name='unique_group_invitation')]
+
+
 class GroupMessage(models.Model):
     group     = models.ForeignKey(ChatGroup, on_delete=models.CASCADE, related_name='messages')
     sender    = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='group_messages')
@@ -80,3 +101,8 @@ class GroupMessage(models.Model):
 
     def __str__(self):
         return f'[{self.group.name}] {self.sender}: {self.body[:40]}'
+
+    @property
+    def media_filename(self):
+        """Original file name without the upload directory (used in templates)."""
+        return os.path.basename(self.media.name) if self.media else ''

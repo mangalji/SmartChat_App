@@ -3,15 +3,19 @@ from django.contrib.auth import login, logout, get_user_model
 from django.contrib import messages
 from django.views.decorators.http import require_http_methods
 from django.contrib.auth.decorators import login_required
+from django.conf import settings
+from django.core.cache import cache
+from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.forms import SignupForm, LoginForm, OTPVerifyForm
-from accounts.utils import create_otp, verify_otp
+from accounts.utils import create_otp, verify_otp, is_rate_limited, client_ip
 from accounts.models import OTP
 
 User = get_user_model()
 
-# Maximum OTP verification attempts before lockout
+# Maximum OTP verification attempts per session before lockout (the per-code limit is in utils)
 MAX_OTP_ATTEMPTS = 5
 # Server-side resend cooldown in seconds
 OTP_RESEND_COOLDOWN = 30
@@ -30,15 +34,19 @@ def signup_view(request):
     if request.method == 'POST' and form.is_valid():
         cd = form.cleaned_data
 
-        # Create unverified user
-        user = User.objects.create_user(
-            email=cd['email'],
-            username=cd['username'],
-            password=cd['password'],
-            full_name=cd['full_name'],
-            phone=cd.get('phone', ''),
-            is_verified=False,
-        )
+        # Abandoned (never verified, never logged in) signups must not squat an email/username.
+        with transaction.atomic():
+            User.objects.filter(is_verified=False, is_staff=False, is_superuser=False).filter(
+                Q(email__iexact=cd['email']) | Q(username=cd['username'])
+            ).delete()
+            user = User.objects.create_user(
+                email=cd['email'],
+                username=cd['username'],
+                password=cd['password'],
+                full_name=cd['full_name'],
+                phone=cd.get('phone', ''),
+                is_verified=False,
+            )
 
         # Generate & email OTP
         create_otp(user, purpose='signup')
@@ -71,15 +79,24 @@ def login_view(request):
         # Use generic error message to prevent user enumeration
         generic_error = 'Invalid email or password.'
 
+        # Throttle password guessing and OTP e-mail flooding per (ip, email)
+        rl_key = f'login-rl:{client_ip(request)}:{email}'
+        if is_rate_limited(rl_key, settings.LOGIN_RATE_LIMIT, settings.LOGIN_RATE_WINDOW):
+            messages.error(request, 'Too many attempts. Please try again in a few minutes.')
+            return render(request, 'accounts/login.html', {'form': form}, status=429)
+
         try:
-            user = User.objects.get(email=email)
-        except User.DoesNotExist:
+            user = User.objects.get(email__iexact=email)
+        except (User.DoesNotExist, User.MultipleObjectsReturned):
+            User().set_password(cd['password'])    # keep timing similar
             messages.error(request, generic_error)
             return render(request, 'accounts/login.html', {'form': form})
 
-        if not user.check_password(cd['password']):
+        if not user.check_password(cd['password']) or not user.is_active:
             messages.error(request, generic_error)
             return render(request, 'accounts/login.html', {'form': form})
+
+        cache.delete(rl_key)
 
         if not user.is_verified:
             # Re-send signup OTP so they can verify
@@ -115,8 +132,9 @@ def verify_otp_view(request):
         return redirect('accounts:login')
 
     try:
-        user = User.objects.get(pk=user_id)
+        user = User.objects.get(pk=user_id, is_active=True)
     except User.DoesNotExist:
+        request.session.flush()
         messages.error(request, 'User not found.')
         return redirect('accounts:login')
 
@@ -183,10 +201,9 @@ def resend_otp_view(request):
         return redirect('accounts:login')
 
     try:
-        user = User.objects.get(pk=user_id)
+        user = User.objects.get(pk=user_id, is_active=True)
 
         # Server-side cooldown: check when the last OTP was created
-        
         last_otp = OTP.objects.filter(
             user=user, purpose=purpose
         ).order_by('-created_at').first()
