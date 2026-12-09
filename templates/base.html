@@ -121,6 +121,7 @@
   <a class="sc-tab {% if page == 'group_list' or page == 'group_room' or page == 'create_group' or page == 'group_media_gallery' %}active{% endif %}" href="{% url 'chat:group_list' %}"><i class="bi bi-people-fill"></i>Groups</a>
   <a class="sc-tab {% if ns == 'ai_assist' %}active{% endif %}" href="{% url 'ai_assist:assistant' %}"><i class="bi bi-stars"></i>AI</a>
   <a class="sc-tab {% if ns == 'scheduler' %}active{% endif %}" href="{% url 'scheduler:index' %}"><i class="bi bi-clock-history"></i>Scheduled</a>
+  <a class="sc-tab {% if page == 'invitations' %}active{% endif %}" href="{% url 'chat:invitations' %}"><i class="bi bi-bell-fill"></i>Invites{% if user.group_invitations.count %}<span class="sc-tab-badge">{{ user.group_invitations.count }}</span>{% endif %}</a>
 </nav>
 {% endif %}
 {% endwith %}

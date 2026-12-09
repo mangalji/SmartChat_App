@@ -255,7 +255,9 @@ class RoomScriptSecurityTest(TestCase):
     """The room logic lives in static/js/room.js; the templates only pass JSON config."""
 
     def _read(self, path):
-        with open(path, 'r') as f:
+        # Source files are UTF-8; relying on Windows' active code page breaks
+        # whenever templates contain ordinary Unicode punctuation/icons.
+        with open(path, 'r', encoding='utf-8') as f:
             return f.read()
 
     def test_room_js_escapes_and_validates_media_urls(self):

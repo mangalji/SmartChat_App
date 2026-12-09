@@ -24,6 +24,10 @@
         </div>
       </div>
       <div class="d-flex gap-2">
+        <button class="sc-icon-btn" id="voice-call-btn" title="Start group voice call" aria-label="Start group voice call"><i class="bi bi-telephone-plus"></i></button>
+        <button class="sc-icon-btn" id="video-call-btn" title="Start group video call" aria-label="Start group video call"><i class="bi bi-camera-video"></i></button>
+        <button class="sc-icon-btn d-none" id="call-mode-toggle-btn" title="Switch call media" aria-label="Switch call media"><i class="bi bi-camera-video"></i></button>
+        <button class="sc-icon-btn d-none" id="voice-hangup-btn" title="Leave group call" aria-label="Leave group call"><i class="bi bi-telephone-x"></i></button>
         <a href="{% url 'chat:group_media_gallery' group.pk %}" class="sc-icon-btn" title="Shared Media">
           <i class="bi bi-images"></i>
         </a>
@@ -41,11 +45,24 @@
         </button>
       </div>
     </div>
+    <div id="voice-remote-audios" aria-live="polite"></div>
+    <div id="call-rejoin-banner" class="sc-active-call-controls d-none">
+      <span id="call-rejoin-text"><i class="bi bi-broadcast-pin me-1"></i>Call in progress</span>
+      <button type="button" id="call-rejoin-btn" class="btn btn-sm sc-btn-primary"><i class="bi bi-box-arrow-in-right me-1"></i>Rejoin call</button>
+    </div>
+    <div id="active-call-controls" class="sc-active-call-controls d-none">
+      <span><i class="bi bi-broadcast-pin me-1"></i>Call in progress</span>
+      <button type="button" id="active-hangup-btn" class="btn btn-sm btn-danger"><i class="bi bi-telephone-x me-1"></i>Leave call</button>
+    </div>
+    <div id="video-call-panel" class="sc-video-call-panel d-none" aria-label="Group video call">
+      <div id="video-remote-grid" class="sc-video-grid"></div>
+      <video id="video-local" autoplay muted playsinline></video>
+    </div>
 
     <!-- Messages -->
     <div class="sc-messages" id="messages-container">
       {% for msg in history %}
-        <div class="sc-msg-row {% if msg.sender_id == request.user.pk %}sent{% else %}received{% endif %}" data-id="{{ msg.id }}">
+        <div class="sc-msg-row {% if msg.sender_id == request.user.pk %}sent{% else %}received{% endif %}" data-id="{{ msg.id }}" data-timestamp="{{ msg.timestamp|date:'c' }}">
           {% if msg.sender_id != request.user.pk %}
             <div class="sc-avatar me-2"
                  style="width:28px;height:28px;font-size:11px;align-self:flex-end;flex-shrink:0">
@@ -165,8 +182,8 @@
           <details><summary class="sc-label mb-2">Add users</summary>
           <form method="post" action="{% url 'chat:add_member' group.pk %}">
             {% csrf_token %}
-            <label for="invite-username">Username</label>
-            <input id="invite-username" name="username" class="form-control sc-input mb-2" placeholder="Enter username" maxlength="50" required />
+            <label for="invite-username">Username or email</label>
+            <input id="invite-username" name="username" class="form-control sc-input mb-2" placeholder="Enter username or email" maxlength="254" required />
             <button type="submit" class="btn sc-btn-primary w-100 btn-sm">
               <i class="bi bi-person-plus me-1"></i>Send invitation
             </button>
@@ -231,12 +248,16 @@
 .sc-typing-dots span:nth-child(2) { animation-delay: 0.2s; }
 .sc-typing-dots span:nth-child(3) { animation-delay: 0.4s; }
 @keyframes blink { 0%,80%,100%{opacity:0} 40%{opacity:1} }
+.sc-video-call-panel { position:relative; height:min(48vh,420px); background:#10131a; overflow:hidden; }
+.sc-video-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:4px; width:100%; height:100%; padding:4px; }
+.sc-video-grid video { width:100%; height:100%; min-height:0; object-fit:cover; background:#20242d; border-radius:7px; }
+.sc-video-call-panel #video-local { position:absolute; right:14px; bottom:14px; width:22%; max-width:160px; border:2px solid rgba(255,255,255,.75); border-radius:10px; background:#222; }
 </style>
 {% endblock %}
 
 {% block extra_js %}
 {{ room_config|json_script:"room-config" }}
-<script src="{% static 'js/room.js' %}"></script>
+<script src="{% static 'js/room.js' %}?v=group-call-mode-2"></script>
 <script>
   SmartChatRoom.init(JSON.parse(document.getElementById('room-config').textContent));
 

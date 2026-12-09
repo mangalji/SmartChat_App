@@ -106,3 +106,21 @@ class GroupMessage(models.Model):
     def media_filename(self):
         """Original file name without the upload directory (used in templates)."""
         return os.path.basename(self.media.name) if self.media else ''
+
+
+class GroupCall(models.Model):
+    """A server-authoritative active group call (one per group at a time)."""
+    MODE_CHOICES = [('audio', 'Audio'), ('video', 'Video')]
+    group = models.ForeignKey(ChatGroup, on_delete=models.CASCADE, related_name='calls')
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='started_group_calls')
+    mode = models.CharField(max_length=5, choices=MODE_CHOICES)
+    started_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True, blank=True, db_index=True)
+
+
+class GroupCallConnection(models.Model):
+    """One live WebSocket connection in a group call; removed on disconnect."""
+    call = models.ForeignKey(GroupCall, on_delete=models.CASCADE, related_name='connections')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    channel_name = models.CharField(max_length=255, unique=True)
+    joined_at = models.DateTimeField(auto_now_add=True)

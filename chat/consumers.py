@@ -5,8 +5,9 @@ from collections import deque
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
+from django.conf import settings
 from django.contrib.auth import get_user_model
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from chat.realtime import dm_room_name, group_room_name
@@ -74,6 +75,7 @@ class DirectMessageConsumer(AsyncWebsocketConsumer):
 
     async def connect(self):
         self.room = None
+        self.in_call = False
         self.flood = _FloodGuard()
         self.me = self.scope['user']
         if not self.me.is_authenticated:
@@ -97,6 +99,11 @@ class DirectMessageConsumer(AsyncWebsocketConsumer):
     async def disconnect(self, code):
         if not self.room:                 # connection was rejected before joining the room
             return
+        if self.in_call:
+            await self.channel_layer.group_send(self.room, {
+                'type': 'call_signal', 'sender_id': self.me.pk,
+                'signal': {'type': 'call-end'},
+            })
         await self.channel_layer.group_send(self.room, {
             'type': 'user_status', 'user_id': self.me.pk, 'status': 'offline',
         })
@@ -133,6 +140,20 @@ class DirectMessageConsumer(AsyncWebsocketConsumer):
                 'user_id':   self.me.pk,
                 'is_typing': data.get('is_typing') is True,
             })
+        elif msg_type == 'call_signal':
+            # Signaling data is forwarded only inside this authenticated DM room.
+            signal = data.get('signal')
+            if (isinstance(signal, dict) and len(json.dumps(signal)) <= 50000
+                    and signal.get('type') in {
+                'call-offer', 'call-answer', 'ice-candidate', 'call-end', 'call-reject', 'call-mode-change'
+                    }):
+                if signal['type'] in {'call-offer', 'call-answer'}:
+                    self.in_call = True
+                elif signal['type'] in {'call-end', 'call-reject'}:
+                    self.in_call = False
+                await self.channel_layer.group_send(self.room, {
+                    'type': 'call_signal', 'sender_id': self.me.pk, 'signal': signal,
+                })
         # Anything else (including the old client-supplied "media_notify") is ignored:
         # attachments are announced by the server itself once the upload has been validated.
 
@@ -158,6 +179,12 @@ class DirectMessageConsumer(AsyncWebsocketConsumer):
         if event['user_id'] != self.me.pk:
             await self.send(text_data=json.dumps({
                 'type': 'typing', 'user_id': event['user_id'], 'is_typing': event['is_typing'],
+            }))
+
+    async def call_signal(self, event):
+        if event['sender_id'] != self.me.pk:
+            await self.send(text_data=json.dumps({
+                'type': 'call_signal', 'sender_id': event['sender_id'], 'signal': event['signal'],
             }))
 
     # ── database helpers ──
@@ -187,6 +214,7 @@ class GroupChatConsumer(AsyncWebsocketConsumer):
 
     async def connect(self):
         self.room = None
+        self.in_group_call = False
         self.flood = _FloodGuard()
         self.me = self.scope['user']
         if not self.me.is_authenticated:
@@ -204,6 +232,11 @@ class GroupChatConsumer(AsyncWebsocketConsumer):
 
     async def disconnect(self, code):
         if self.room:
+            if self.in_group_call and await self.leave_group_call():
+                await self.channel_layer.group_send(self.room, {
+                    'type': 'group_call_signal', 'sender_id': self.me.pk,
+                    'signal': {'type': 'call-leave'},
+                })
             await self.channel_layer.group_discard(self.room, self.channel_name)
 
     async def receive(self, text_data=None, bytes_data=None):
@@ -240,6 +273,37 @@ class GroupChatConsumer(AsyncWebsocketConsumer):
                 'name':      f'@{self.me.username}',
                 'is_typing': data.get('is_typing') is True,
             })
+        elif msg_type == 'call_signal':
+            # WebRTC only needs this socket as an authenticated signalling relay.
+            # Group clients use ``to`` to ignore offers/candidates not meant for them.
+            signal = data.get('signal')
+            if (isinstance(signal, dict) and len(json.dumps(signal)) <= 50000
+                    and signal.get('type') in {
+                        'call-join', 'call-leave', 'call-offer', 'call-answer',
+                        'ice-candidate', 'call-reject', 'call-mode-change'
+                    }):
+                if signal['type'] == 'call-join':
+                    admitted, mode = await self.admit_to_group_call(signal.get('callType'), signal.get('initiator') is True)
+                    if not admitted:
+                        await self.send(text_data=json.dumps({
+                            'type': 'call_signal', 'sender_id': 0,
+                            'signal': {'type': 'call-reject', 'to': self.me.pk, 'reason': 'group-full'},
+                        }))
+                        return
+                    signal = {**signal, 'callType': mode}
+                elif signal['type'] == 'call-leave':
+                    was_last_connection = await self.leave_group_call()
+                    self.in_group_call = False
+                    if not was_last_connection:
+                        return
+                elif signal['type'] == 'call-mode-change':
+                    if signal.get('callType') not in ('audio', 'video') or not await self.is_group_call_starter():
+                        return
+                elif not self.in_group_call:
+                    return
+                await self.channel_layer.group_send(self.room, {
+                    'type': 'group_call_signal', 'sender_id': self.me.pk, 'signal': signal,
+                })
 
     # ── group_send handlers ──
     async def chat_message(self, event):
@@ -261,6 +325,12 @@ class GroupChatConsumer(AsyncWebsocketConsumer):
                 'type': 'typing', 'name': event['name'], 'is_typing': event['is_typing'],
             }))
 
+    async def group_call_signal(self, event):
+        if event['sender_id'] != self.me.pk:
+            await self.send(text_data=json.dumps({
+                'type': 'call_signal', 'sender_id': event['sender_id'], 'signal': event['signal'],
+            }))
+
     # ── database helpers ──
     @database_sync_to_async
     def check_membership(self):
@@ -277,3 +347,64 @@ class GroupChatConsumer(AsyncWebsocketConsumer):
                 group_id=self.group_id, sender=self.me, body=body, timestamp=timezone.now())
         except IntegrityError:            # group was deleted meanwhile
             return None
+
+    @database_sync_to_async
+    def admit_to_group_call(self, requested_mode, initiator=False):
+        """Atomically reserve this socket in the group's one active call."""
+        from .models import GroupCall, GroupCallConnection, GroupMember
+        if requested_mode not in ('audio', 'video'):
+            requested_mode = 'audio'
+        with transaction.atomic():
+            if not GroupMember.objects.filter(group_id=self.group_id, user=self.me).exists():
+                return False, None
+            call = (GroupCall.objects.select_for_update()
+                    .filter(group_id=self.group_id, ended_at__isnull=True).first())
+            # A browser/network can disappear before it sends call-leave. Do not
+            # let that orphaned record force the next call into its old mode.
+            if call is not None and not call.connections.exists():
+                call.ended_at = timezone.now()
+                call.save(update_fields=['ended_at'])
+                call = None
+            # A deliberate new call replaces an old session; this prevents a
+            # stale audio session from silently downgrading a new video call.
+            if call is not None and initiator and not call.connections.filter(user=self.me).exists():
+                call.ended_at = timezone.now()
+                call.save(update_fields=['ended_at'])
+                call = None
+            if call is None:
+                call = GroupCall.objects.create(group_id=self.group_id, mode=requested_mode, started_by=self.me)
+            current_users = call.connections.values('user_id').distinct().count()
+            already_joined = call.connections.filter(user=self.me).exists()
+            if not already_joined and current_users >= settings.GROUP_CALL_MAX_PARTICIPANTS:
+                return False, None
+            GroupCallConnection.objects.update_or_create(
+                channel_name=self.channel_name,
+                defaults={'call': call, 'user': self.me},
+            )
+            self.in_group_call = True
+            return True, call.mode
+
+    @database_sync_to_async
+    def is_group_call_starter(self):
+        from .models import GroupCallConnection
+        return GroupCallConnection.objects.filter(
+            channel_name=self.channel_name, call__started_by=self.me, call__ended_at__isnull=True,
+        ).exists()
+
+    @database_sync_to_async
+    def leave_group_call(self):
+        """Remove this socket and finish the call when the final user leaves."""
+        from .models import GroupCallConnection
+        with transaction.atomic():
+            connection = (GroupCallConnection.objects.select_related('call')
+                          .select_for_update().filter(channel_name=self.channel_name).first())
+            if connection is None:
+                return False
+            call = connection.call
+            connection.delete()
+            has_same_user = call.connections.filter(user=self.me).exists()
+            if call.connections.exists():
+                return not has_same_user
+            call.ended_at = timezone.now()
+            call.save(update_fields=['ended_at'])
+            return True

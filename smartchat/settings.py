@@ -1,4 +1,5 @@
 import os
+import json
 from pathlib import Path
 from decouple import config
 import dj_database_url
@@ -87,6 +88,26 @@ ASGI_APPLICATION = 'smartchat.asgi.application'
 # CACHING & SESSIONS (Redis Powered)
 # --------------------------------------------------
 REDIS_URL = config('REDIS_URL', default=None)
+
+# WebRTC needs a TURN relay in production for callers behind strict NATs.
+# Supply a JSON array, e.g. [{"urls":"turn:turn.example.com:3478","username":"...","credential":"..."}].
+try:
+    _webrtc_ice_servers_raw = config(
+        'WEBRTC_ICE_SERVERS', default='[{"urls":"stun:stun.l.google.com:19302"}]').strip()
+    # python-decouple may preserve outer single quotes in .env values. Accept
+    # either quoted or bare JSON while keeping the JSON itself strict.
+    if (len(_webrtc_ice_servers_raw) >= 2
+            and _webrtc_ice_servers_raw[0] == _webrtc_ice_servers_raw[-1]
+            and _webrtc_ice_servers_raw[0] in "'\""):
+        _webrtc_ice_servers_raw = _webrtc_ice_servers_raw[1:-1]
+    WEBRTC_ICE_SERVERS = json.loads(_webrtc_ice_servers_raw)
+except json.JSONDecodeError as exc:
+    raise RuntimeError('WEBRTC_ICE_SERVERS must be valid JSON.') from exc
+if not isinstance(WEBRTC_ICE_SERVERS, list) or not all(isinstance(item, dict) for item in WEBRTC_ICE_SERVERS):
+    raise RuntimeError('WEBRTC_ICE_SERVERS must be a JSON list of ICE-server objects.')
+GROUP_CALL_MAX_PARTICIPANTS = config('GROUP_CALL_MAX_PARTICIPANTS', default=6, cast=int)
+if GROUP_CALL_MAX_PARTICIPANTS < 2:
+    raise RuntimeError('GROUP_CALL_MAX_PARTICIPANTS must be at least 2.')
 
 if REDIS_URL:
     CACHES = {

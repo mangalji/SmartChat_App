@@ -13,6 +13,17 @@
     const $ = id => document.getElementById(id);
     const container = $('messages-container');
     const input     = $('msg-input');
+    const callBtn = $('voice-call-btn');
+    const videoCallBtn = $('video-call-btn');
+    const modeToggleBtn = $('call-mode-toggle-btn');
+    const hangupBtn = $('voice-hangup-btn');
+    const activeCallControls = $('active-call-controls');
+    const activeHangupBtn = $('active-hangup-btn');
+    const rejoinBanner = $('call-rejoin-banner');
+    const rejoinBtn = $('call-rejoin-btn');
+    let peer = null, localStream = null, callMode = 'audio', isCallStarter = false;
+    const groupPeers = new Map();
+    let groupCallActive = false;
     let socket, retry = 0, typingSentAt = 0, typingTimer, typingHideTimer, lastSuggestion = '';
 
     // ───────────── WebSocket (auto-reconnect with back-off) ─────────────
@@ -26,6 +37,7 @@
         if      (data.type === 'message')      appendBubble(data);
         else if (data.type === 'typing')       handleTyping(data);
         else if (data.type === 'status')       handleStatus(data);
+        else if (data.type === 'call_signal')  handleCallSignal(data.signal, data.sender_id);
         else if (data.type === 'member_event') handleMemberEvent(data);
       };
       socket.onclose = e => {
@@ -39,6 +51,233 @@
     }
     connect();
     const isOpen = () => socket && socket.readyState === WebSocket.OPEN;
+
+    const rtcConfig = { iceServers: Array.isArray(cfg.iceServers) && cfg.iceServers.length
+      ? cfg.iceServers : [{ urls: 'stun:stun.l.google.com:19302' }] };
+    function sendSignal(signal) { if (isOpen()) socket.send(JSON.stringify({ type: 'call_signal', signal })); }
+    async function ensureLocalStream(mode = 'audio') {
+      if (!localStream) localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: mode === 'video' });
+      return localStream;
+    }
+    function showVideoPanel(show) {
+      const panel = $('video-call-panel');
+      if (!panel) return;
+      panel.classList.toggle('d-none', !show);
+      if (show) $('video-local').srcObject = localStream;
+      else {
+        $('video-local').srcObject = null;
+        const remote = $('video-remote');
+        if (remote) remote.srcObject = null;
+        $('video-remote-grid')?.replaceChildren();
+      }
+    }
+    function setupPeer() {
+      peer = new RTCPeerConnection(rtcConfig);
+      peer.onicecandidate = e => { if (e.candidate) sendSignal({ type: 'ice-candidate', candidate: e.candidate }); };
+      peer.ontrack = e => {
+        const stream = e.streams[0];
+        const audio = $('voice-remote-audio');
+        audio.srcObject = stream;
+        audio.muted = callMode === 'video';
+        if (callMode === 'video') $('video-remote').srcObject = stream;
+      };
+      peer.onconnectionstatechange = () => { if (['failed', 'disconnected', 'closed'].includes(peer.connectionState)) endCall(false); };
+      return peer;
+    }
+    async function startCall(mode = 'audio') {
+      if (cfg.isGroup) return startGroupCall(mode);
+      if (peer) return;
+      try {
+        isCallStarter = true; callMode = mode; await ensureLocalStream(mode); showVideoPanel(mode === 'video');
+        setupPeer(); localStream.getTracks().forEach(t => peer.addTrack(t, localStream));
+        const offer = await peer.createOffer(); await peer.setLocalDescription(offer);
+        sendSignal({ type: 'call-offer', callType: mode, sdp: peer.localDescription });
+        updateCallControls(true);
+      } catch (e) { SmartChat.toast(`${mode === 'video' ? 'Camera and microphone' : 'Microphone'} permission is required for calls.`, 'error'); endCall(false); }
+    }
+    function updateCallControls(active) {
+      callBtn?.classList.toggle('d-none', active);
+      videoCallBtn?.classList.toggle('d-none', active);
+      hangupBtn?.classList.toggle('d-none', !active);
+      activeCallControls?.classList.toggle('d-none', !active);
+      modeToggleBtn?.classList.toggle('d-none', !active || !isCallStarter);
+      if (modeToggleBtn) {
+        modeToggleBtn.title = callMode === 'video' ? 'Switch to voice' : 'Switch to video';
+        modeToggleBtn.innerHTML = callMode === 'video' ? '<i class="bi bi-mic"></i>' : '<i class="bi bi-camera-video"></i>';
+      }
+    }
+    async function switchCallMode() {
+      if (!isCallStarter) return;
+      const nextMode = callMode === 'video' ? 'audio' : 'video';
+      try {
+        const nextStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: nextMode === 'video' });
+        const connections = cfg.isGroup ? [...groupPeers.values()] : (peer ? [peer] : []);
+        for (const connection of connections) {
+          const senders = connection.getSenders();
+          const audio = senders.find(s => s.track?.kind === 'audio');
+          const video = senders.find(s => s.track?.kind === 'video');
+          if (audio) await audio.replaceTrack(nextStream.getAudioTracks()[0]);
+          if (video) await video.replaceTrack(nextStream.getVideoTracks()[0] || null);
+          else if (nextMode === 'video') connection.addTrack(nextStream.getVideoTracks()[0], nextStream);
+        }
+        localStream?.getTracks().forEach(track => track.stop());
+        localStream = nextStream; callMode = nextMode; showVideoPanel(nextMode === 'video');
+        sendSignal({ type: 'call-mode-change', callType: nextMode });
+        if (cfg.isGroup) {
+          for (const userId of groupPeers.keys()) await offerGroupPeer(userId);
+        } else if (peer) {
+          const offer = await peer.createOffer(); await peer.setLocalDescription(offer);
+          sendSignal({ type: 'call-offer', callType: nextMode, sdp: peer.localDescription });
+        }
+        updateCallControls(true);
+      } catch { SmartChat.toast('Could not switch call mode.', 'error'); }
+    }
+    function createGroupPeer(userId) {
+      const old = groupPeers.get(userId);
+      if (old) return old;
+      const connection = new RTCPeerConnection(rtcConfig);
+      groupPeers.set(userId, connection);
+      localStream.getTracks().forEach(track => connection.addTrack(track, localStream));
+      connection.onicecandidate = e => { if (e.candidate) sendSignal({ type: 'ice-candidate', to: userId, candidate: e.candidate }); };
+      connection.ontrack = e => {
+        if (callMode === 'video') {
+          let video = document.getElementById(`video-remote-${userId}`);
+          if (!video) {
+            video = document.createElement('video'); video.id = `video-remote-${userId}`;
+            video.autoplay = true; video.playsInline = true; video.muted = false;
+            document.getElementById('video-remote-grid')?.appendChild(video);
+          }
+          video.srcObject = e.streams[0];
+          video.play().catch(() => {
+            // The user accepted/started the call, so retry once after the next frame
+            // for browsers that attach the video track slightly later than audio.
+            requestAnimationFrame(() => video.play().catch(() => {}));
+          });
+          return;
+        }
+        let audio = document.getElementById(`voice-remote-audio-${userId}`);
+        if (!audio) {
+          audio = document.createElement('audio'); audio.id = `voice-remote-audio-${userId}`;
+          audio.autoplay = true; document.getElementById('voice-remote-audios').appendChild(audio);
+        }
+        audio.srcObject = e.streams[0];
+      };
+      connection.onconnectionstatechange = () => {
+        if (['failed', 'closed'].includes(connection.connectionState)) closeGroupPeer(userId);
+      };
+      return connection;
+    }
+    function closeGroupPeer(userId) {
+      const connection = groupPeers.get(userId);
+      connection?.close(); groupPeers.delete(userId);
+      document.getElementById(`voice-remote-audio-${userId}`)?.remove();
+      document.getElementById(`video-remote-${userId}`)?.remove();
+    }
+    async function offerGroupPeer(userId) {
+      const connection = createGroupPeer(userId);
+      const offer = await connection.createOffer(); await connection.setLocalDescription(offer);
+      sendSignal({ type: 'call-offer', to: userId, sdp: connection.localDescription });
+    }
+    async function startGroupCall(mode = 'audio', starter = true) {
+      try {
+        isCallStarter = starter; callMode = mode; await ensureLocalStream(mode); groupCallActive = true;
+        showVideoPanel(mode === 'video'); updateCallControls(true);
+        sendSignal({ type: 'call-join', callType: mode, initiator: starter });
+      } catch {
+        SmartChat.toast(`${mode === 'video' ? 'Camera and microphone' : 'Microphone'} permission is required for calls.`, 'error'); endCall(false);
+      }
+    }
+    function offerRejoin() {
+      if (!cfg.isGroup || !cfg.activeCallMode || groupCallActive) return;
+      const mode = cfg.activeCallMode === 'video' ? 'video' : 'audio';
+      $('call-rejoin-text').textContent = `${mode === 'video' ? 'Video' : 'Voice'} call in progress`;
+      rejoinBanner?.classList.remove('d-none');
+      rejoinBtn?.addEventListener('click', () => {
+        rejoinBanner.classList.add('d-none'); startGroupCall(mode, false);
+      }, { once: true });
+    }
+    async function handleGroupCallSignal(signal, senderId) {
+      if (signal.to && Number(signal.to) !== Number(cfg.meId)) return;
+      if (signal.type === 'call-join') {
+        if (groupPeers.size >= (cfg.groupCallMaxParticipants || 6) - 1) {
+          sendSignal({ type: 'call-reject', to: senderId, reason: 'group-full' });
+          return;
+        }
+        if (!groupCallActive) {
+          const incomingMode = signal.callType === 'video' ? 'video' : 'audio';
+          if (!confirm(`A group ${incomingMode} call has started. Join?`)) return;
+          await startGroupCall(incomingMode, false);
+        }
+        // Everyone already in the call offers a connection to the new participant.
+        if (senderId !== cfg.meId) await offerGroupPeer(senderId);
+      } else if (signal.type === 'call-leave') {
+        closeGroupPeer(senderId);
+      } else if (signal.type === 'call-reject' && signal.reason === 'group-full') {
+        if (!groupPeers.size) {
+          SmartChat.toast('This group call already has the 6-participant limit.', 'warning');
+          endCall(false);
+        }
+      } else if (signal.type === 'call-offer') {
+        if (!groupCallActive) return;
+        const connection = createGroupPeer(senderId);
+        await connection.setRemoteDescription(signal.sdp);
+        const answer = await connection.createAnswer(); await connection.setLocalDescription(answer);
+        sendSignal({ type: 'call-answer', to: senderId, sdp: connection.localDescription });
+      } else if (signal.type === 'call-answer') {
+        const connection = groupPeers.get(senderId);
+        if (connection) await connection.setRemoteDescription(signal.sdp);
+      } else if (signal.type === 'ice-candidate') {
+        const connection = groupPeers.get(senderId);
+        if (connection) { try { await connection.addIceCandidate(signal.candidate); } catch { /* stale candidate */ } }
+      }
+    }
+    async function handleCallSignal(signal, senderId) {
+      if (!signal || !signal.type) return;
+      if (cfg.isGroup) return handleGroupCallSignal(signal, senderId);
+      if (signal.type === 'call-end' || signal.type === 'call-reject') { endCall(false); return; }
+      if (signal.type === 'call-offer') {
+        if (peer) return;
+        callMode = signal.callType === 'video' ? 'video' : 'audio';
+        if (!confirm(`Incoming ${callMode} call. Accept?`)) { sendSignal({ type: 'call-reject' }); return; }
+        try {
+          await ensureLocalStream(callMode); showVideoPanel(callMode === 'video');
+          setupPeer(); localStream.getTracks().forEach(t => peer.addTrack(t, localStream));
+          await peer.setRemoteDescription(signal.sdp);
+          const answer = await peer.createAnswer(); await peer.setLocalDescription(answer);
+          sendSignal({ type: 'call-answer', sdp: peer.localDescription });
+          updateCallControls(true);
+        } catch { sendSignal({ type: 'call-reject' }); endCall(false); }
+      } else if (signal.type === 'call-answer' && peer) {
+        await peer.setRemoteDescription(signal.sdp);
+      } else if (signal.type === 'ice-candidate' && peer) {
+        try { await peer.addIceCandidate(signal.candidate); } catch { /* stale candidate */ }
+      }
+    }
+    function endCall(notify = true) {
+      // Reset controls first, even if a browser throws while releasing media tracks.
+      updateCallControls(false);
+      if (cfg.isGroup) {
+        if (notify && groupCallActive) sendSignal({ type: 'call-leave' });
+        [...groupPeers.keys()].forEach(closeGroupPeer);
+        groupCallActive = false;
+      } else if (notify && peer) sendSignal({ type: 'call-end' });
+      localStream?.getTracks().forEach(t => t.stop()); localStream = null;
+      peer?.close(); peer = null;
+      const directRemoteAudio = $('voice-remote-audio');
+      if (directRemoteAudio) { directRemoteAudio.srcObject = null; directRemoteAudio.muted = false; }
+      try { showVideoPanel(false); } catch { /* controls are already reset */ }
+      callMode = 'audio';
+    }
+    callBtn?.addEventListener('click', () => startCall('audio'));
+    videoCallBtn?.addEventListener('click', () => startCall('video'));
+    hangupBtn?.addEventListener('click', () => endCall());
+    activeHangupBtn?.addEventListener('click', () => endCall());
+    offerRejoin();
+    window.addEventListener('pagehide', () => {
+      if (isOpen() && (peer || groupCallActive)) {
+        sendSignal({ type: cfg.isGroup ? 'call-leave' : 'call-end' });
+      }
+    });
 
     // ───────────── Send text ─────────────
     function sendMessage() {
@@ -200,8 +439,24 @@
       text.textContent = 'Generating suggestion…';
       lastSuggestion = '';
 
-      const context = [...container.querySelectorAll('.sc-bubble')].slice(-6).map(b => {
-        const c = b.cloneNode(true);
+      // Build one continuous conversation segment from the click time. A >10 minute
+      // break ends the segment; short segments fall back to the latest 10 messages.
+      const now = Date.now();
+      const rows = [...container.querySelectorAll('.sc-msg-row')].map(row => ({
+        row, time: Date.parse(row.dataset.timestamp || '')
+      })).filter(item => Number.isFinite(item.time));
+      let selected = [];
+      for (let i = rows.length - 1; i >= 0; i--) {
+        if (selected.length && selected[0].time - rows[i].time > 10 * 60 * 1000) break;
+        selected.unshift(rows[i]);
+      }
+      if (selected.length < 5) {
+        selected = rows.slice(-10);
+      } else if (selected.length > 10) {
+        selected = selected.filter(item => now - item.time <= 5 * 60 * 1000);
+      }
+      const context = selected.map(({ row }) => {
+        const c = row.querySelector('.sc-bubble').cloneNode(true);
         c.querySelectorAll('.sc-time').forEach(t => t.remove());
         return c.textContent.trim();
       }).filter(Boolean).join(' | ');

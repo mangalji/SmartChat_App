@@ -11,7 +11,7 @@ from django.urls import reverse
 from django.utils import timezone
 from PIL import Image
 
-from chat.models import ChatGroup, GroupMember, GroupMessage, Message
+from chat.models import ChatGroup, GroupInvitation, GroupMember, GroupMessage, Message
 from scheduler.models import ScheduledMessage
 from scheduler.tasks import send_scheduled_messages
 
@@ -68,11 +68,12 @@ class ViewRegressionTests(TestCase):
         g = ChatGroup.objects.create(name='g', created_by=self.a)
         GroupMember.objects.create(group=g, user=self.a, role='admin')
         url = reverse('chat:add_member', args=[g.pk])
-        self.client.post(url, {'user_id': 'abc'})                    # used to be ValueError -> 500
-        self.client.post(url, {'user_id': self.c.pk})                # stranger: refused
+        self.client.post(url, {'username': ''})                      # malformed input: no 500
+        self.client.post(url, {'username': self.c.username})         # stranger: refused
         self.assertFalse(GroupMember.objects.filter(group=g, user=self.c).exists())
-        self.client.post(url, {'user_id': self.b.pk})
-        self.assertTrue(GroupMember.objects.filter(group=g, user=self.b).exists())
+        self.client.post(url, {'username': self.b.username})
+        # Adding members now uses an explicit invitation; recipients accept it themselves.
+        self.assertTrue(GroupInvitation.objects.filter(group=g, recipient=self.b, sender=self.a).exists())
 
     def test_create_group_name_too_long_is_rejected_not_500(self):
         r = self.client.post(reverse('chat:create_group'), {'name': 'x' * 151})

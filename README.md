@@ -5,7 +5,7 @@ A real-time AI-assisted chat application built with Django + Channels + Gemini A
 ---
 
 ## Tech Stack
-- **Backend**: Python 3.12, Django 4.2, Django Channels 4, Daphne
+- **Backend**: Python 3.14, Django 6.1, Django Channels 4, Daphne
 - **Database**: PostgreSQL
 - **Auth**: Session-based, OTP via email (console backend)
 - **AI**: Google Gemini (model set by `GEMINI_MODEL`, default `gemini-2.5-flash`)
@@ -24,6 +24,10 @@ A real-time AI-assisted chat application built with Django + Channels + Gemini A
 - ✅ AI Suggest Reply (Gemini, EN + HI)
 - ✅ Standalone AI Assistant page
 - ✅ Scheduled messages (DM + group, multi-instance safe)
+- ✅ WebRTC one-to-one voice and video calls
+- ✅ WebRTC group voice and video calls (server-tracked, default limit: 6 participants)
+- ✅ Configurable STUN/TURN ICE servers for mobile and cross-network calls
+- ✅ Active group-call rejoin banner after a room reload
 
 ---
 
@@ -49,7 +53,7 @@ CREATE DATABASE smartchat_db OWNER smartchat;
 ### 4. Configure environment
 ```bash
 cp .env.example .env
-# Edit .env — set DB_PASSWORD and GEMINI_API_KEY
+# Edit .env — set database, secret key, and optional Gemini/TURN values
 ```
 
 ### 5. Run migrations
@@ -83,6 +87,18 @@ python manage.py test --settings=smartchat.test_settings   # SQLite, no MySQL ne
 - The scheduled-message worker starts with the server. To run it separately set `SCHEDULER_ENABLED=False`
   on web processes and run `python manage.py run_scheduler` once. Duplicate runners are harmless.
 
+### WebRTC calls in production
+
+- Serve the app over **HTTPS** (camera/microphone access is blocked on ordinary HTTP outside localhost).
+- Set `REDIS_URL` when running more than one Daphne process so WebSocket signalling reaches every instance.
+- Configure `WEBRTC_ICE_SERVERS` with a TURN server. STUN-only works on many networks but cannot reliably
+  traverse restrictive corporate/mobile NATs. Keep TURN credentials only in environment variables.
+- Group calls are server-tracked and limited by `GROUP_CALL_MAX_PARTICIPANTS` (default: 6) per active group call.
+- A page reload ends the browser's current WebRTC peer connection; when another participant remains in the
+  group session, the room shows a **Rejoin call** action for both voice and video calls.
+- For mobile testing from a local computer, expose the app through an HTTPS tunnel and add its hostname to
+  `ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`. A tunnel provides HTTPS/signalling; TURN still relays media when needed.
+
 Visit: http://127.0.0.1:8000
 
 > **OTP appears in the terminal** (console email backend).
@@ -102,6 +118,8 @@ Visit: http://127.0.0.1:8000
 | `ALLOWED_HOSTS` | Required when DEBUG=False          |
 | `CSRF_TRUSTED_ORIGINS` | e.g. https://chat.example.com |
 | `SCHEDULER_ENABLED` | Run scheduler in-process (default True) |
+| `WEBRTC_ICE_SERVERS` | One-line JSON ICE-server list; include authenticated TURN URLs for reliable cross-network calls |
+| `GROUP_CALL_MAX_PARTICIPANTS` | Maximum members in one active group call (default: `6`) |
 
 ---
 

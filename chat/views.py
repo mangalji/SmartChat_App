@@ -21,7 +21,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from accounts.utils import is_rate_limited
 from chat import realtime
-from chat.models import ChatGroup, GroupMember, GroupMessage, Message
+from chat.models import ChatGroup, GroupCall, GroupMember, GroupMessage, Message
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -170,6 +170,7 @@ def group_room(request, group_id):
     )
     history.reverse()
     members = list(GroupMember.objects.filter(group=group).select_related('user'))
+    active_call = GroupCall.objects.filter(group=group, ended_at__isnull=True).order_by('-started_at').first()
 
     non_members = []
     if membership.role == 'admin':
@@ -177,7 +178,8 @@ def group_room(request, group_id):
         non_members = [u for u in _known_contacts(me) if u.pk not in member_ids]
 
     return render(request, 'chat/group_room.html', {
-        'room_config':   _room_config(me, is_group=True, target=group),
+        'room_config':   {**_room_config(me, is_group=True, target=group),
+                          'activeCallMode': active_call.mode if active_call else None},
         'group':         group,
         'history':       history,
         'members':       members,
@@ -201,8 +203,10 @@ def _admin_group_or_redirect(request, group_id, action):
 @require_POST
 def add_member(request, group_id):
     group = get_object_or_404(ChatGroup, pk=group_id, members__user=request.user)
-    username = request.POST.get('username', '').strip().lstrip('@')
-    u = User.objects.filter(username__iexact=username, is_active=True).first()
+    identity = request.POST.get('username', '').strip().lstrip('@')
+    # People naturally paste either a username or an email address; accept both.
+    u = User.objects.filter(
+        Q(username__iexact=identity) | Q(email__iexact=identity), is_active=True).first()
     if not u:
         messages.error(request, 'Username not found.')
     elif GroupMember.objects.filter(group=group, user=u).exists():
@@ -579,6 +583,8 @@ def _room_config(me, is_group, target):
         'scheduleUrl': reverse('chat:schedule_message'),
         'aiName':      target.name if is_group else target.full_name,
         'idleStatus':  '' if is_group else target.email,
+        'iceServers':  settings.WEBRTC_ICE_SERVERS,
+        'groupCallMaxParticipants': settings.GROUP_CALL_MAX_PARTICIPANTS,
     }
 
 
