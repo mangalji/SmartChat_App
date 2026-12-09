@@ -1,6 +1,6 @@
 # SmartChat 🚀
 
-A real-time AI-assisted chat application built with Django + Channels + Gemini AI.
+A real-time AI-assisted chat application built with Django + Channels + Groq AI.
 
 ---
 
@@ -8,7 +8,7 @@ A real-time AI-assisted chat application built with Django + Channels + Gemini A
 - **Backend**: Python 3.14, Django 6.1, Django Channels 4, Daphne
 - **Database**: PostgreSQL
 - **Auth**: Session-based, OTP via email (console backend)
-- **AI**: Google Gemini (model set by `GEMINI_MODEL`, default `gemini-2.5-flash`)
+- **AI**: Groq (model set by `GROQ_MODEL`)
 - **Frontend**: Django Templates, Bootstrap 5.3, Vanilla JS
 
 ---
@@ -112,8 +112,8 @@ Visit: http://127.0.0.1:8000
 | `SECRET_KEY`    | Django secret key                  |
 | `DEBUG`         | True for local dev                 |
 | `DATABASE_URL`  | PostgreSQL URL, e.g. `postgresql://user:password@127.0.0.1:5432/smartchat_db` |
-| `GEMINI_API_KEY`| Google Gemini API key              |
-| `GEMINI_MODEL`  | Gemini model name                  |
+| `GROQ_API_KEY`| Groq API key              |
+| `GROQ_MODEL`  | Groq model name                  |
 | `REDIS_URL`     | Optional in dev, required for scale|
 | `ALLOWED_HOSTS` | Required when DEBUG=False          |
 | `CSRF_TRUSTED_ORIGINS` | e.g. https://chat.example.com |

@@ -18,35 +18,30 @@ from django.conf import settings
 logger = logging.getLogger(__name__)
 
 def _generate_content(prompt):
-    api_key = settings.GEMINI_API_KEY.strip()
+    api_key = settings.GROQ_API_KEY.strip()
     if not api_key:
-        raise RuntimeError('GEMINI_API_KEY is not set in .env')
-    model = settings.GEMINI_MODEL.removeprefix('models/')
-    url = 'https://generativelanguage.googleapis.com/v1beta/models/' + quote(model, safe='') + ':generateContent'
+        raise RuntimeError('GROQ_API_KEY is not set in .env')
+    model = settings.GROQ_MODEL
+    url = 'https://api.groq.com/openai/v1/chat/completions'
     payload = {
-        'contents': [{'role': 'user', 'parts': [{'text': prompt}]}],
-        'generationConfig': {'temperature': 0.7, 'topP': 0.9, 'topK': 40, 'maxOutputTokens': 1024},
-        'safetySettings': [
-            {'category': category, 'threshold': 'BLOCK_MEDIUM_AND_ABOVE'}
-            for category in ('HARM_CATEGORY_HARASSMENT', 'HARM_CATEGORY_HATE_SPEECH',
-                             'HARM_CATEGORY_SEXUALLY_EXPLICIT', 'HARM_CATEGORY_DANGEROUS_CONTENT')
-        ],
+        'model': model, 'messages': [{'role': 'user', 'content': prompt}],
+        'temperature': 0.7, 'max_tokens': 1024,
     }
     request = Request(url, data=json.dumps(payload).encode('utf-8'),
-                      headers={'Content-Type': 'application/json', 'x-goog-api-key': api_key}, method='POST')
+                      headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {api_key}'}, method='POST')
     for attempt in range(4):  # Initial request plus three automatic retries.
         try:
             with urlopen(request, timeout=120) as response:
                 result = json.load(response)
             if 'error' in result:
-                raise RuntimeError('Gemini returned an error response')
+                raise RuntimeError('Groq returned an error response')
             return result
         except (HTTPError, URLError, TimeoutError, OSError, ValueError, RuntimeError) as exc:
             # Never log request headers or response bodies containing credentials.
             status = exc.code if isinstance(exc, HTTPError) else type(exc).__name__
-            logger.warning('Gemini attempt %s/4 failed (%s)', attempt + 1, status)
+            logger.warning('Groq attempt %s/4 failed (%s)', attempt + 1, status)
             if attempt == 3:
-                raise RuntimeError('Gemini failed after 4 attempts') from None
+                raise RuntimeError('Groq failed after 4 attempts') from None
             time.sleep(2 ** attempt)
 
 
@@ -119,14 +114,11 @@ def _call_gemini(prompt: str, fallback: str = '') -> str:
     try:
         response = _generate_content(prompt)
 
-        # Check if the response was blocked by safety filters
-        candidates = response.get('candidates', [])
-        parts = candidates[0].get('content', {}).get('parts', []) if candidates else []
-        if not parts:
-            logger.warning('Gemini response blocked or empty.')
+        choices = response.get('choices', [])
+        text = choices[0].get('message', {}).get('content', '').strip() if choices else ''
+        if not text:
+            logger.warning('Groq response empty.')
             return fallback
-
-        text = ''.join(part.get('text', '') for part in parts if not part.get('thought')).strip()
 
         # Strip common unwanted prefixes
         for prefix in ('Reply:', 'Suggested reply:', 'Response:', 'Answer:'):
@@ -137,11 +129,11 @@ def _call_gemini(prompt: str, fallback: str = '') -> str:
 
     except RuntimeError as e:
         # API key missing / SDK not installed — use mock
-        logger.warning('Gemini unavailable: %s', e)
+        logger.warning('Groq unavailable: %s', e)
         return fallback
 
     except Exception:
-        logger.exception('Gemini API error')
+        logger.exception('Groq API error')
         return fallback
 
 

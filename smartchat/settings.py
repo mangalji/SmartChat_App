@@ -271,10 +271,10 @@ LOGIN_RATE_LIMIT = 10               # login attempts / window / (ip, email)
 LOGIN_RATE_WINDOW = 15 * 60
 
 # --------------------------------------------------
-# GEMINI API
+# GROQ API
 # --------------------------------------------------
-GEMINI_API_KEY = config('GEMINI_API_KEY', default='')
-GEMINI_MODEL = config('GEMINI_MODEL', default='gemini-2.5-flash')
+GROQ_API_KEY = config('GROQ_API_KEY', default='')
+GROQ_MODEL = config('GROQ_MODEL', default='openai/gpt-oss-20b')
 AI_RATE_LIMIT = 20                  # AI requests per user per minute
 
 # --------------------------------------------------
